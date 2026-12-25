@@ -294,6 +294,7 @@ export function QuickAddModal({
       visible={visible}
       onClose={onClose}
       title={editingTx ? 'Edit Transaksi' : 'Catat Cepat'}
+      useFabCloseButton
     >
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         {!editingTx ? (

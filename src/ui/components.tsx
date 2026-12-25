@@ -526,18 +526,22 @@ export function BottomSheetModal({
   visible,
   onClose,
   title,
+  useFabCloseButton = false,
   children,
 }: {
   visible: boolean;
   onClose: () => void;
   title: string;
+  useFabCloseButton?: boolean;
   children: React.ReactNode;
 }) {
   const { theme, reducedMotion } = useTheme();
   const [rendered, setRendered] = useState(visible);
   const backdropOpacity = useRef(new Animated.Value(0)).current;
-  const sheetY = useRef(new Animated.Value(480)).current;
+  const sheetY = useRef(new Animated.Value(600)).current;
+  const closeMorph = useRef(new Animated.Value(0)).current;
   const closingRef = useRef(false);
+  const prevVisibleRef = useRef(false);
 
   const dismissWithAnimation = useCallback(() => {
     if (closingRef.current) return;
@@ -545,7 +549,6 @@ export function BottomSheetModal({
 
     if (reducedMotion) {
       setRendered(false);
-      closingRef.current = false;
       onClose();
       return;
     }
@@ -558,21 +561,24 @@ export function BottomSheetModal({
         useNativeDriver: true,
       }),
       Animated.timing(sheetY, {
-        toValue: 520,
-        duration: 190,
+        toValue: 640,
+        duration: 210,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(closeMorph, {
+        toValue: 0,
+        duration: 180,
         easing: Easing.in(Easing.cubic),
         useNativeDriver: true,
       }),
     ]).start(({ finished }) => {
       if (finished) {
         setRendered(false);
-        closingRef.current = false;
         onClose();
-      } else {
-        closingRef.current = false;
       }
     });
-  }, [backdropOpacity, onClose, reducedMotion, sheetY]);
+  }, [backdropOpacity, closeMorph, onClose, reducedMotion, sheetY]);
 
   // Drag handle gesture: elastic pull up, 1:1 follow down, dismiss past threshold or velocity.
   const panResponder = useRef(
@@ -619,16 +625,22 @@ export function BottomSheetModal({
     })
   ).current;
 
+  // Trigger open/close only on real visible transitions so closing never bounces back up.
   useEffect(() => {
-    if (visible) {
+    const wasVisible = prevVisibleRef.current;
+    prevVisibleRef.current = visible;
+
+    if (visible && !wasVisible) {
       closingRef.current = false;
       setRendered(true);
       if (reducedMotion) {
         backdropOpacity.setValue(1);
         sheetY.setValue(0);
+        closeMorph.setValue(1);
       } else {
         backdropOpacity.setValue(0);
-        sheetY.setValue(420);
+        sheetY.setValue(460);
+        closeMorph.setValue(0);
         Animated.parallel([
           Animated.timing(backdropOpacity, {
             toValue: 1,
@@ -642,9 +654,19 @@ export function BottomSheetModal({
             friction: 13,
             useNativeDriver: true,
           }),
+          Animated.spring(closeMorph, {
+            toValue: 1,
+            tension: 120,
+            friction: 10,
+            useNativeDriver: true,
+          }),
         ]).start();
       }
-    } else if (rendered && !closingRef.current) {
+    } else if (!visible && wasVisible) {
+      if (closingRef.current) {
+        setRendered(false);
+        return;
+      }
       if (reducedMotion) {
         setRendered(false);
       } else {
@@ -653,21 +675,27 @@ export function BottomSheetModal({
           Animated.timing(backdropOpacity, {
             toValue: 0,
             duration: 170,
+            easing: Easing.out(Easing.cubic),
             useNativeDriver: true,
           }),
           Animated.timing(sheetY, {
-            toValue: 520,
-            duration: 180,
+            toValue: 640,
+            duration: 200,
+            easing: Easing.in(Easing.cubic),
+            useNativeDriver: true,
+          }),
+          Animated.timing(closeMorph, {
+            toValue: 0,
+            duration: 170,
             easing: Easing.in(Easing.cubic),
             useNativeDriver: true,
           }),
         ]).start(() => {
           setRendered(false);
-          closingRef.current = false;
         });
       }
     }
-  }, [backdropOpacity, reducedMotion, rendered, sheetY, visible]);
+  }, [backdropOpacity, closeMorph, reducedMotion, sheetY, visible]);
 
   if (!rendered) return null;
 
@@ -688,6 +716,7 @@ export function BottomSheetModal({
         <Animated.View
           style={[
             styles.sheetContainer,
+            useFabCloseButton && styles.sheetContainerWithFab,
             {
               backgroundColor: theme.surface,
               borderColor: theme.border,
@@ -699,18 +728,60 @@ export function BottomSheetModal({
             <View style={[styles.sheetHandle, { backgroundColor: theme.border }]} />
             <View style={styles.sheetHeader}>
               <Text style={[styles.sheetTitle, { color: theme.text }]}>{title}</Text>
-              <TouchableOpacity
-                onPress={dismissWithAnimation}
-                accessibilityRole="button"
-                accessibilityLabel="Tutup"
-                style={styles.sheetCloseBtn}
-              >
-                <Ionicons name="close" size={22} color={theme.textSecondary} />
-              </TouchableOpacity>
+              {!useFabCloseButton ? (
+                <TouchableOpacity
+                  onPress={dismissWithAnimation}
+                  accessibilityRole="button"
+                  accessibilityLabel="Tutup"
+                  style={styles.sheetCloseBtn}
+                >
+                  <Ionicons name="close" size={22} color={theme.textSecondary} />
+                </TouchableOpacity>
+              ) : null}
             </View>
           </View>
           {children}
         </Animated.View>
+
+        {useFabCloseButton ? (
+          <Animated.View
+            style={[
+              styles.modalFabWrap,
+              {
+                opacity: backdropOpacity,
+                transform: [
+                  {
+                    scale: closeMorph.interpolate({
+                      inputRange: [0, 0.5, 1],
+                      outputRange: [0.82, 1.12, 1],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
+            <ScalePressable
+              onPress={dismissWithAnimation}
+              accessibilityLabel="Tutup"
+              style={[styles.modalFabBtn, { backgroundColor: theme.expense }]}
+            >
+              <Animated.View
+                style={{
+                  transform: [
+                    {
+                      rotate: closeMorph.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: ['0deg', '45deg'],
+                      }),
+                    },
+                  ],
+                }}
+              >
+                <Ionicons name="add" size={28} color="#FFFFFF" />
+              </Animated.View>
+            </ScalePressable>
+          </Animated.View>
+        ) : null}
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -862,6 +933,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.lg,
     paddingBottom: Platform.OS === 'ios' ? 28 : SPACING.lg,
     maxHeight: '90%',
+  },
+  sheetContainerWithFab: {
+    paddingBottom: Platform.OS === 'ios' ? 92 : 84,
+  },
+  modalFabWrap: {
+    position: 'absolute',
+    bottom: Platform.OS === 'ios' ? 26 : 18,
+    alignSelf: 'center',
+  },
+  modalFabBtn: {
+    width: 56,
+    height: 56,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   sheetDragArea: {
     paddingTop: SPACING.xs,
