@@ -317,6 +317,7 @@ export default function App() {
   const insights = useMemo(() => computeWeeklyInsights(allTransactions), [allTransactions]);
 
   const pinEnabled = Boolean(meta.pin_hash && meta.pin_salt);
+  const pinLength = Math.max(4, Math.min(6, Number(meta.pin_length) || 4));
   const biometricEnabled = meta.biometric_enabled === '1';
 
   // Animated indicator position across the 5-slot tab bar (skipping the center FAB slot at index 2)
@@ -350,6 +351,7 @@ export default function App() {
             <PinLockScreen
               pinHash={meta.pin_hash}
               pinSalt={meta.pin_salt}
+              pinLength={pinLength}
               biometricEnabled={biometricEnabled}
               onUnlock={() => setIsUnlocked(true)}
             />

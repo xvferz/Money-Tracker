@@ -639,25 +639,25 @@ export function BottomSheetModal({
         closeMorph.setValue(1);
       } else {
         backdropOpacity.setValue(0);
-        sheetY.setValue(460);
+        sheetY.setValue(360);
         closeMorph.setValue(0);
         Animated.parallel([
           Animated.timing(backdropOpacity, {
             toValue: 1,
-            duration: 210,
+            duration: 280,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: true,
+          }),
+          Animated.timing(sheetY, {
+            toValue: 0,
+            duration: 320,
             easing: Easing.out(Easing.cubic),
             useNativeDriver: true,
           }),
-          Animated.spring(sheetY, {
-            toValue: 0,
-            tension: 95,
-            friction: 13,
-            useNativeDriver: true,
-          }),
-          Animated.spring(closeMorph, {
+          Animated.timing(closeMorph, {
             toValue: 1,
-            tension: 120,
-            friction: 10,
+            duration: 300,
+            easing: Easing.out(Easing.cubic),
             useNativeDriver: true,
           }),
         ]).start();

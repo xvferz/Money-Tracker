@@ -58,15 +58,17 @@ export function SettingsModal({
     const { hash, salt } = await createPinHash(cleaned);
     await setMeta('pin_hash', hash);
     await setMeta('pin_salt', salt);
+    await setMeta('pin_length', String(cleaned.length));
     setPinDraft('');
     setSettingPin(false);
     onRefresh();
-    Alert.alert('Aktif', 'Kunci PIN aplikasi sudah diaktifkan.');
+    Alert.alert('Aktif', `Kunci PIN (${cleaned.length} digit) sudah diaktifkan.`);
   };
 
   const handleDisablePin = async () => {
     await setMeta('pin_hash', '');
     await setMeta('pin_salt', '');
+    await setMeta('pin_length', '');
     await setMeta('biometric_enabled', '0');
     onRefresh();
   };

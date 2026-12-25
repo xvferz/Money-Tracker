@@ -8,6 +8,7 @@ import { RADIUS, SPACING, useTheme } from '@/ui/theme';
 interface PinLockScreenProps {
   pinHash: string;
   pinSalt: string;
+  pinLength: number;
   biometricEnabled: boolean;
   onUnlock: () => void;
 }
@@ -15,12 +16,15 @@ interface PinLockScreenProps {
 export function PinLockScreen({
   pinHash,
   pinSalt,
+  pinLength,
   biometricEnabled,
   onUnlock,
 }: PinLockScreenProps) {
   const { theme } = useTheme();
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const effectiveLength = Math.max(4, Math.min(6, pinLength || 4));
+  const dotIndices = Array.from({ length: effectiveLength }, (_, idx) => idx);
 
   const tryBiometric = async () => {
     try {
@@ -46,17 +50,17 @@ export function PinLockScreen({
   }, [biometricEnabled]);
 
   const handleDigit = (digit: string) => {
-    if (pin.length >= 6) return;
+    if (pin.length >= effectiveLength) return;
     const next = `${pin}${digit}`;
     setPin(next);
     setError(null);
 
-    if (next.length >= 4) {
+    if (next.length === effectiveLength) {
       void (async () => {
         const ok = await verifyPin(next, pinHash, pinSalt);
         if (ok) {
           onUnlock();
-        } else if (next.length === 6) {
+        } else {
           setError('PIN salah. Silakan coba lagi.');
           setPin('');
         }
@@ -83,11 +87,11 @@ export function PinLockScreen({
       </View>
       <Text style={[styles.title, { color: theme.text }]}>ArusKas Terkunci</Text>
       <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-        Masukkan PIN (4 sampai 6 digit)
+        Masukkan PIN {effectiveLength} digit
       </Text>
 
       <View style={styles.dotsRow}>
-        {[0, 1, 2, 3, 4, 5].map((idx) => (
+        {dotIndices.map((idx) => (
           <View
             key={idx}
             style={[
