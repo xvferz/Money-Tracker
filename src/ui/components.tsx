@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
+  Dimensions,
   Easing,
   KeyboardAvoidingView,
   LayoutAnimation,
@@ -536,9 +537,10 @@ export function BottomSheetModal({
   children: React.ReactNode;
 }) {
   const { theme, reducedMotion } = useTheme();
+  const offscreenY = Dimensions.get('window').height + 40;
   const [rendered, setRendered] = useState(visible);
   const backdropOpacity = useRef(new Animated.Value(0)).current;
-  const sheetY = useRef(new Animated.Value(600)).current;
+  const sheetY = useRef(new Animated.Value(offscreenY)).current;
   const closeMorph = useRef(new Animated.Value(0)).current;
   const closingRef = useRef(false);
   const prevVisibleRef = useRef(false);
@@ -556,19 +558,19 @@ export function BottomSheetModal({
     Animated.parallel([
       Animated.timing(backdropOpacity, {
         toValue: 0,
-        duration: 180,
-        easing: Easing.out(Easing.cubic),
+        duration: 220,
+        easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }),
       Animated.timing(sheetY, {
-        toValue: 640,
-        duration: 210,
+        toValue: offscreenY,
+        duration: 260,
         easing: Easing.in(Easing.cubic),
         useNativeDriver: true,
       }),
       Animated.timing(closeMorph, {
         toValue: 0,
-        duration: 180,
+        duration: 220,
         easing: Easing.in(Easing.cubic),
         useNativeDriver: true,
       }),
@@ -578,7 +580,7 @@ export function BottomSheetModal({
         onClose();
       }
     });
-  }, [backdropOpacity, closeMorph, onClose, reducedMotion, sheetY]);
+  }, [backdropOpacity, closeMorph, offscreenY, onClose, reducedMotion, sheetY]);
 
   // Drag handle gesture: elastic pull up, 1:1 follow down, dismiss past threshold or velocity.
   const panResponder = useRef(
@@ -639,28 +641,31 @@ export function BottomSheetModal({
         closeMorph.setValue(1);
       } else {
         backdropOpacity.setValue(0);
-        sheetY.setValue(360);
+        sheetY.setValue(offscreenY);
         closeMorph.setValue(0);
-        Animated.parallel([
-          Animated.timing(backdropOpacity, {
-            toValue: 1,
-            duration: 280,
-            easing: Easing.out(Easing.quad),
-            useNativeDriver: true,
-          }),
-          Animated.timing(sheetY, {
-            toValue: 0,
-            duration: 320,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-          Animated.timing(closeMorph, {
-            toValue: 1,
-            duration: 300,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-        ]).start();
+        // Wait one frame after mounting the Modal window before starting the slide-up.
+        requestAnimationFrame(() => {
+          Animated.parallel([
+            Animated.timing(backdropOpacity, {
+              toValue: 1,
+              duration: 280,
+              easing: Easing.out(Easing.quad),
+              useNativeDriver: true,
+            }),
+            Animated.timing(sheetY, {
+              toValue: 0,
+              duration: 340,
+              easing: Easing.out(Easing.cubic),
+              useNativeDriver: true,
+            }),
+            Animated.timing(closeMorph, {
+              toValue: 1,
+              duration: 300,
+              easing: Easing.out(Easing.cubic),
+              useNativeDriver: true,
+            }),
+          ]).start();
+        });
       }
     } else if (!visible && wasVisible) {
       if (closingRef.current) {
@@ -674,19 +679,19 @@ export function BottomSheetModal({
         Animated.parallel([
           Animated.timing(backdropOpacity, {
             toValue: 0,
-            duration: 170,
-            easing: Easing.out(Easing.cubic),
+            duration: 220,
+            easing: Easing.out(Easing.quad),
             useNativeDriver: true,
           }),
           Animated.timing(sheetY, {
-            toValue: 640,
-            duration: 200,
+            toValue: offscreenY,
+            duration: 260,
             easing: Easing.in(Easing.cubic),
             useNativeDriver: true,
           }),
           Animated.timing(closeMorph, {
             toValue: 0,
-            duration: 170,
+            duration: 220,
             easing: Easing.in(Easing.cubic),
             useNativeDriver: true,
           }),
@@ -695,12 +700,19 @@ export function BottomSheetModal({
         });
       }
     }
-  }, [backdropOpacity, closeMorph, reducedMotion, sheetY, visible]);
+  }, [backdropOpacity, closeMorph, offscreenY, reducedMotion, sheetY, visible]);
 
   if (!rendered) return null;
 
   return (
-    <Modal visible={rendered} transparent animationType="none" statusBarTranslucent onRequestClose={dismissWithAnimation}>
+    <Modal
+      visible={rendered}
+      transparent
+      animationType="none"
+      statusBarTranslucent
+      hardwareAccelerated
+      onRequestClose={dismissWithAnimation}
+    >
       <KeyboardAvoidingView
         style={styles.modalOverlay}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
