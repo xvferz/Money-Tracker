@@ -249,6 +249,8 @@ export function BudgetsScreen({
     <View style={[styles.screen, { backgroundColor: theme.bg }]}>
       <ScrollView
         contentContainerStyle={styles.content}
+        bounces
+        overScrollMode="always"
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} />
         }

@@ -30,6 +30,7 @@ import {
   CurrencyText,
   EmptyState,
   RollingCurrency,
+  ScalePressable,
   ScreenHeader,
 } from '@/ui/components';
 import { RADIUS, SPACING, useTheme } from '@/ui/theme';
@@ -286,6 +287,8 @@ export function HomeScreen({
         keyExtractor={(item) => item.id}
         ListHeaderComponent={renderHeader}
         stickySectionHeadersEnabled={false}
+        bounces
+        overScrollMode="always"
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} />
         }
@@ -343,9 +346,8 @@ export function HomeScreen({
               : formatRupiah(isIncome ? item.amount : -item.amount, true);
 
           return (
-            <TouchableOpacity
+            <ScalePressable
               onPress={() => onEditTransaction(item)}
-              activeOpacity={0.75}
               style={[
                 styles.txRow,
                 { backgroundColor: theme.surface, borderColor: theme.border },
@@ -370,7 +372,7 @@ export function HomeScreen({
                 ) : null}
               </View>
               <CurrencyText value={amountDisplay} style={[styles.txAmount, { color: amountColor }]} />
-            </TouchableOpacity>
+            </ScalePressable>
           );
         }}
       />

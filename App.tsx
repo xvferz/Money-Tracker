@@ -92,8 +92,22 @@ export default function App() {
   const [quickAddVisible, setQuickAddVisible] = useState(false);
   const [editingTx, setEditingTx] = useState<TransactionDetailed | null>(null);
   const [isUnlocked, setIsUnlocked] = useState(false);
+  const fabMorph = useRef(new Animated.Value(0)).current;
 
   const theme = useMemo(() => buildTheme(themeMode, paletteId), [themeMode, paletteId]);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      fabMorph.setValue(quickAddVisible ? 1 : 0);
+      return;
+    }
+    Animated.spring(fabMorph, {
+      toValue: quickAddVisible ? 1 : 0,
+      tension: 120,
+      friction: 10,
+      useNativeDriver: true,
+    }).start();
+  }, [fabMorph, quickAddVisible, reducedMotion]);
 
   useEffect(() => {
     void AccessibilityInfo.isReduceMotionEnabled().then(setReducedMotion);
@@ -273,7 +287,8 @@ export default function App() {
                 horizontal
                 pagingEnabled
                 showsHorizontalScrollIndicator={false}
-                bounces={false}
+                bounces
+                overScrollMode="always"
                 decelerationRate="fast"
                 keyboardShouldPersistTaps="handled"
                 scrollEventThrottle={16}
@@ -373,6 +388,9 @@ export default function App() {
                     label="Beranda"
                     icon="home-outline"
                     activeIcon="home"
+                    index={0}
+                    scrollX={scrollX}
+                    screenWidth={screenWidth}
                     active={activeTab === 'home'}
                     onPress={() => goToTab('home')}
                     theme={theme}
@@ -381,6 +399,9 @@ export default function App() {
                     label="Laporan"
                     icon="bar-chart-outline"
                     activeIcon="bar-chart"
+                    index={1}
+                    scrollX={scrollX}
+                    screenWidth={screenWidth}
                     active={activeTab === 'reports'}
                     onPress={() => goToTab('reports')}
                     theme={theme}
@@ -393,9 +414,31 @@ export default function App() {
                         setQuickAddVisible(true);
                       }}
                       accessibilityLabel="Catat cepat"
-                      style={[styles.fab, { backgroundColor: theme.primary }]}
+                      style={[
+                        styles.fab,
+                        { backgroundColor: quickAddVisible ? theme.expense : theme.primary },
+                      ]}
                     >
-                      <Ionicons name="add" size={28} color={theme.onPrimary} />
+                      <Animated.View
+                        style={{
+                          transform: [
+                            {
+                              rotate: fabMorph.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: ['0deg', '45deg'],
+                              }),
+                            },
+                            {
+                              scale: fabMorph.interpolate({
+                                inputRange: [0, 0.5, 1],
+                                outputRange: [1, 1.14, 1.04],
+                              }),
+                            },
+                          ],
+                        }}
+                      >
+                        <Ionicons name="add" size={28} color={theme.onPrimary} />
+                      </Animated.View>
                     </ScalePressable>
                   </View>
 
@@ -403,6 +446,9 @@ export default function App() {
                     label="Anggaran"
                     icon="pie-chart-outline"
                     activeIcon="pie-chart"
+                    index={2}
+                    scrollX={scrollX}
+                    screenWidth={screenWidth}
                     active={activeTab === 'budgets'}
                     onPress={() => goToTab('budgets')}
                     theme={theme}
@@ -411,6 +457,9 @@ export default function App() {
                     label="Dompet"
                     icon="wallet-outline"
                     activeIcon="wallet"
+                    index={3}
+                    scrollX={scrollX}
+                    screenWidth={screenWidth}
                     active={activeTab === 'wallets'}
                     onPress={() => goToTab('wallets')}
                     theme={theme}
@@ -450,6 +499,9 @@ function TabButton({
   label,
   icon,
   activeIcon,
+  index,
+  scrollX,
+  screenWidth,
   active,
   onPress,
   theme,
@@ -457,21 +509,63 @@ function TabButton({
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
   activeIcon: keyof typeof Ionicons.glyphMap;
+  index: number;
+  scrollX: Animated.Value;
+  screenWidth: number;
   active: boolean;
   onPress: () => void;
   theme: ThemePalette;
 }) {
-  const color = active ? theme.primary : theme.textMuted;
+  // Interpolate active/inactive crossfade directly from scrollX so colors track finger swipe.
+  const center = index * screenWidth;
+  const activeOpacity = scrollX.interpolate({
+    inputRange: [center - screenWidth, center, center + screenWidth],
+    outputRange: [0, 1, 0],
+    extrapolate: 'clamp',
+  });
+  const inactiveOpacity = scrollX.interpolate({
+    inputRange: [center - screenWidth, center, center + screenWidth],
+    outputRange: [1, 0, 1],
+    extrapolate: 'clamp',
+  });
+  const iconScale = scrollX.interpolate({
+    inputRange: [center - screenWidth, center, center + screenWidth],
+    outputRange: [0.94, 1.08, 0.94],
+    extrapolate: 'clamp',
+  });
+
   return (
     <TouchableOpacity
       onPress={onPress}
-      activeOpacity={0.7}
+      activeOpacity={0.75}
       accessibilityRole="tab"
       accessibilityState={{ selected: active }}
       style={styles.tabBtn}
     >
-      <Ionicons name={active ? activeIcon : icon} size={22} color={color} />
-      <Text style={[styles.tabLabel, { color, fontWeight: active ? '700' : '500' }]}>{label}</Text>
+      <Animated.View style={[styles.tabIconLayer, { transform: [{ scale: iconScale }] }]}>
+        <Animated.View style={[styles.tabIconAbs, { opacity: inactiveOpacity }]}>
+          <Ionicons name={icon} size={22} color={theme.textMuted} />
+        </Animated.View>
+        <Animated.View style={[styles.tabIconAbs, { opacity: activeOpacity }]}>
+          <Ionicons name={activeIcon} size={22} color={theme.primary} />
+        </Animated.View>
+      </Animated.View>
+      <View style={styles.tabLabelStack}>
+        <Animated.Text
+          style={[styles.tabLabel, { color: theme.textMuted, fontWeight: '500', opacity: inactiveOpacity }]}
+        >
+          {label}
+        </Animated.Text>
+        <Animated.Text
+          style={[
+            styles.tabLabel,
+            styles.tabLabelOverlay,
+            { color: theme.primary, fontWeight: '700', opacity: activeOpacity },
+          ]}
+        >
+          {label}
+        </Animated.Text>
+      </View>
     </TouchableOpacity>
   );
 }
@@ -513,6 +607,24 @@ const styles = StyleSheet.create({
   },
   tabLabel: {
     fontSize: 11,
+  },
+  tabIconLayer: {
+    width: 24,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabIconAbs: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabLabelStack: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabLabelOverlay: {
+    position: 'absolute',
   },
   fabSlot: {
     width: 68,

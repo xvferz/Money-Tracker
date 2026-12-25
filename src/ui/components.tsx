@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -6,6 +6,7 @@ import {
   KeyboardAvoidingView,
   LayoutAnimation,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   StyleSheet,
@@ -526,57 +527,136 @@ export function BottomSheetModal({
 }) {
   const { theme, reducedMotion } = useTheme();
   const [rendered, setRendered] = useState(visible);
-  const backdropOpacity = useRef(new Animated.Value(0)).current;
-  const sheetY = useRef(new Animated.Value(40)).current;
+  const progress = useRef(new Animated.Value(0)).current;
+  const dragY = useRef(new Animated.Value(0)).current;
+  const closingRef = useRef(false);
+
+  const dismissWithAnimation = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+
+    if (reducedMotion) {
+      progress.setValue(0);
+      dragY.setValue(0);
+      setRendered(false);
+      closingRef.current = false;
+      onClose();
+      return;
+    }
+
+    Animated.parallel([
+      Animated.timing(progress, {
+        toValue: 0,
+        duration: 190,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(dragY, {
+        toValue: 220,
+        duration: 190,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      dragY.setValue(0);
+      setRendered(false);
+      closingRef.current = false;
+      onClose();
+    });
+  }, [dragY, onClose, progress, reducedMotion]);
+
+  // Drag handle gesture: elastic pull up, 1:1 follow down, dismiss past threshold or velocity.
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, gs) => Math.abs(gs.dy) > 4 && Math.abs(gs.dy) > Math.abs(gs.dx),
+      onPanResponderMove: (_, gs) => {
+        if (gs.dy >= 0) {
+          dragY.setValue(gs.dy);
+        } else {
+          // Rubber-band resistance when pulling upward
+          dragY.setValue(gs.dy * 0.18);
+        }
+      },
+      onPanResponderRelease: (_, gs) => {
+        if (gs.dy > 90 || gs.vy > 0.65) {
+          dismissWithAnimation();
+        } else {
+          Animated.spring(dragY, {
+            toValue: 0,
+            tension: 120,
+            friction: 14,
+            useNativeDriver: true,
+          }).start();
+        }
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(dragY, {
+          toValue: 0,
+          tension: 120,
+          friction: 14,
+          useNativeDriver: true,
+        }).start();
+      },
+    })
+  ).current;
 
   useEffect(() => {
     if (visible) {
+      closingRef.current = false;
+      dragY.setValue(0);
       setRendered(true);
       if (reducedMotion) {
-        backdropOpacity.setValue(1);
-        sheetY.setValue(0);
+        progress.setValue(1);
       } else {
-        Animated.parallel([
-          Animated.timing(backdropOpacity, {
-            toValue: 1,
-            duration: 200,
-            useNativeDriver: true,
-          }),
-          Animated.spring(sheetY, {
-            toValue: 0,
-            tension: 75,
-            friction: 12,
-            useNativeDriver: true,
-          }),
-        ]).start();
+        progress.setValue(0);
+        Animated.spring(progress, {
+          toValue: 1,
+          tension: 82,
+          friction: 11,
+          useNativeDriver: true,
+        }).start();
       }
-    } else if (rendered) {
+    } else if (rendered && !closingRef.current) {
       if (reducedMotion) {
-        backdropOpacity.setValue(0);
-        sheetY.setValue(40);
+        progress.setValue(0);
+        dragY.setValue(0);
         setRendered(false);
       } else {
-        Animated.parallel([
-          Animated.timing(backdropOpacity, {
-            toValue: 0,
-            duration: 160,
-            useNativeDriver: true,
-          }),
-          Animated.timing(sheetY, {
-            toValue: 60,
-            duration: 160,
-            easing: Easing.in(Easing.quad),
-            useNativeDriver: true,
-          }),
-        ]).start(() => setRendered(false));
+        Animated.timing(progress, {
+          toValue: 0,
+          duration: 180,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: true,
+        }).start(() => {
+          dragY.setValue(0);
+          setRendered(false);
+        });
       }
     }
-  }, [backdropOpacity, reducedMotion, rendered, sheetY, visible]);
+  }, [dragY, progress, reducedMotion, rendered, visible]);
 
   if (!rendered) return null;
 
+  const enterTranslateY = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [96, 0],
+  });
+  const sheetScale = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.94, 1],
+  });
+  const backdropFade = Animated.multiply(
+    progress,
+    dragY.interpolate({
+      inputRange: [0, 260],
+      outputRange: [1, 0.15],
+      extrapolate: 'clamp',
+    })
+  );
+
   return (
-    <Modal visible={rendered} transparent animationType="none" onRequestClose={onClose}>
+    <Modal visible={rendered} transparent animationType="none" onRequestClose={dismissWithAnimation}>
       <KeyboardAvoidingView
         style={styles.modalOverlay}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -584,10 +664,10 @@ export function BottomSheetModal({
         <Animated.View
           style={[
             StyleSheet.absoluteFill,
-            { backgroundColor: theme.scrim, opacity: backdropOpacity },
+            { backgroundColor: theme.scrim, opacity: backdropFade },
           ]}
         >
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+          <Pressable style={StyleSheet.absoluteFill} onPress={dismissWithAnimation} />
         </Animated.View>
         <Animated.View
           style={[
@@ -595,21 +675,30 @@ export function BottomSheetModal({
             {
               backgroundColor: theme.surface,
               borderColor: theme.border,
-              transform: [{ translateY: sheetY }],
+              opacity: progress.interpolate({
+                inputRange: [0, 0.25, 1],
+                outputRange: [0.5, 1, 1],
+              }),
+              transform: [
+                { translateY: Animated.add(enterTranslateY, dragY) },
+                { scale: sheetScale },
+              ],
             },
           ]}
         >
-          <View style={[styles.sheetHandle, { backgroundColor: theme.border }]} />
-          <View style={styles.sheetHeader}>
-            <Text style={[styles.sheetTitle, { color: theme.text }]}>{title}</Text>
-            <TouchableOpacity
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="Tutup"
-              style={styles.sheetCloseBtn}
-            >
-              <Ionicons name="close" size={22} color={theme.textSecondary} />
-            </TouchableOpacity>
+          <View {...panResponder.panHandlers} style={styles.sheetDragArea}>
+            <View style={[styles.sheetHandle, { backgroundColor: theme.border }]} />
+            <View style={styles.sheetHeader}>
+              <Text style={[styles.sheetTitle, { color: theme.text }]}>{title}</Text>
+              <TouchableOpacity
+                onPress={dismissWithAnimation}
+                accessibilityRole="button"
+                accessibilityLabel="Tutup"
+                style={styles.sheetCloseBtn}
+              >
+                <Ionicons name="close" size={22} color={theme.textSecondary} />
+              </TouchableOpacity>
+            </View>
           </View>
           {children}
         </Animated.View>
@@ -765,12 +854,15 @@ const styles = StyleSheet.create({
     paddingBottom: Platform.OS === 'ios' ? 28 : SPACING.lg,
     maxHeight: '90%',
   },
+  sheetDragArea: {
+    paddingTop: SPACING.xs,
+  },
   sheetHandle: {
-    width: 40,
+    width: 42,
     height: 4,
     borderRadius: RADIUS.pill,
     alignSelf: 'center',
-    marginTop: SPACING.sm,
+    marginTop: SPACING.xs,
     marginBottom: SPACING.sm,
   },
   sheetHeader: {

@@ -85,6 +85,8 @@ export function ReportsScreen({
     <ScrollView
       style={[styles.screen, { backgroundColor: theme.bg }]}
       contentContainerStyle={styles.content}
+      bounces
+      overScrollMode="always"
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} />
       }
