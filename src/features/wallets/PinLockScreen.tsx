@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { Ionicons } from '@expo/vector-icons';
 import { verifyPin } from '@/core/utils/crypto';
@@ -36,6 +36,19 @@ export function PinLockScreen({
   const iconScale = useRef(new Animated.Value(1)).current;
   const screenOpacity = useRef(new Animated.Value(1)).current;
   const screenScale = useRef(new Animated.Value(1)).current;
+  const dotsShakeX = useRef(new Animated.Value(0)).current;
+
+  const playErrorShake = useCallback(() => {
+    if (reducedMotion) return;
+    dotsShakeX.setValue(0);
+    Animated.sequence([
+      Animated.timing(dotsShakeX, { toValue: 10, duration: 50, useNativeDriver: true }),
+      Animated.timing(dotsShakeX, { toValue: -10, duration: 50, useNativeDriver: true }),
+      Animated.timing(dotsShakeX, { toValue: 7, duration: 50, useNativeDriver: true }),
+      Animated.timing(dotsShakeX, { toValue: -7, duration: 50, useNativeDriver: true }),
+      Animated.timing(dotsShakeX, { toValue: 0, duration: 50, useNativeDriver: true }),
+    ]).start();
+  }, [dotsShakeX, reducedMotion]);
 
   const playUnlockSequence = useCallback(() => {
     if (unlockingRef.current) return;
@@ -159,6 +172,7 @@ export function PinLockScreen({
         if (ok) {
           playUnlockSequence();
         } else {
+          playErrorShake();
           setError('PIN salah. Silakan coba lagi.');
           setPin('');
         }
@@ -238,20 +252,16 @@ export function PinLockScreen({
           },
         ]}
       >
-        <View style={styles.dotsRow}>
+        <Animated.View style={[styles.dotsRow, { transform: [{ translateX: dotsShakeX }] }]}>
           {dotIndices.map((idx) => (
-            <View
+            <PinDot
               key={idx}
-              style={[
-                styles.dot,
-                {
-                  borderColor: theme.primary,
-                  backgroundColor: idx < pin.length ? theme.primary : 'transparent',
-                },
-              ]}
+              filled={idx < pin.length}
+              color={theme.primary}
+              reducedMotion={reducedMotion}
             />
           ))}
-        </View>
+        </Animated.View>
 
         {error ? <Text style={[styles.error, { color: theme.expense }]}>{error}</Text> : null}
 
@@ -262,45 +272,42 @@ export function PinLockScreen({
                 if (!key) return <View key={cIdx} style={styles.padBtnEmpty} />;
                 if (key === 'bio') {
                   return (
-                    <TouchableOpacity
+                    <PinKeyButton
                       key={cIdx}
                       onPress={() => void tryBiometric()}
                       accessibilityLabel="Gunakan biometrik"
-                      style={[
-                        styles.padBtn,
-                        { backgroundColor: theme.surface, borderColor: theme.border },
-                      ]}
+                      bg={theme.surface}
+                      borderColor={theme.border}
+                      reducedMotion={reducedMotion}
                     >
                       <Ionicons name="finger-print-outline" size={26} color={theme.primary} />
-                    </TouchableOpacity>
+                    </PinKeyButton>
                   );
                 }
                 if (key === 'del') {
                   return (
-                    <TouchableOpacity
+                    <PinKeyButton
                       key={cIdx}
                       onPress={handleBackspace}
                       accessibilityLabel="Hapus digit"
-                      style={[
-                        styles.padBtn,
-                        { backgroundColor: theme.surface, borderColor: theme.border },
-                      ]}
+                      bg={theme.surface}
+                      borderColor={theme.border}
+                      reducedMotion={reducedMotion}
                     >
                       <Ionicons name="backspace-outline" size={24} color={theme.text} />
-                    </TouchableOpacity>
+                    </PinKeyButton>
                   );
                 }
                 return (
-                  <TouchableOpacity
+                  <PinKeyButton
                     key={cIdx}
                     onPress={() => handleDigit(key)}
-                    style={[
-                      styles.padBtn,
-                      { backgroundColor: theme.surface, borderColor: theme.border },
-                    ]}
+                    bg={theme.surface}
+                    borderColor={theme.border}
+                    reducedMotion={reducedMotion}
                   >
                     <Text style={[styles.padText, { color: theme.text }]}>{key}</Text>
-                  </TouchableOpacity>
+                  </PinKeyButton>
                 );
               })}
             </View>
@@ -308,6 +315,147 @@ export function PinLockScreen({
         </View>
       </Animated.View>
     </Animated.View>
+  );
+}
+
+function PinDot({
+  filled,
+  color,
+  reducedMotion,
+}: {
+  filled: boolean;
+  color: string;
+  reducedMotion: boolean;
+}) {
+  const scale = useRef(new Animated.Value(1)).current;
+  const fillOpacity = useRef(new Animated.Value(filled ? 1 : 0)).current;
+  const prevFilledRef = useRef(filled);
+
+  useEffect(() => {
+    const prev = prevFilledRef.current;
+    prevFilledRef.current = filled;
+
+    if (reducedMotion) {
+      fillOpacity.setValue(filled ? 1 : 0);
+      scale.setValue(1);
+      return;
+    }
+
+    if (filled && !prev) {
+      Animated.parallel([
+        Animated.timing(fillOpacity, {
+          toValue: 1,
+          duration: 120,
+          useNativeDriver: true,
+        }),
+        Animated.sequence([
+          Animated.spring(scale, {
+            toValue: 1.38,
+            tension: 260,
+            friction: 10,
+            useNativeDriver: true,
+          }),
+          Animated.spring(scale, {
+            toValue: 1,
+            tension: 180,
+            friction: 12,
+            useNativeDriver: true,
+          }),
+        ]),
+      ]).start();
+    } else if (!filled && prev) {
+      Animated.parallel([
+        Animated.timing(fillOpacity, {
+          toValue: 0,
+          duration: 120,
+          useNativeDriver: true,
+        }),
+        Animated.sequence([
+          Animated.timing(scale, {
+            toValue: 0.78,
+            duration: 90,
+            useNativeDriver: true,
+          }),
+          Animated.spring(scale, {
+            toValue: 1,
+            tension: 180,
+            friction: 12,
+            useNativeDriver: true,
+          }),
+        ]),
+      ]).start();
+    }
+  }, [fillOpacity, filled, reducedMotion, scale]);
+
+  return (
+    <Animated.View style={[styles.dot, { borderColor: color, transform: [{ scale }] }]}>
+      <Animated.View
+        style={[
+          styles.dotFill,
+          { backgroundColor: color, opacity: fillOpacity },
+        ]}
+      />
+    </Animated.View>
+  );
+}
+
+function PinKeyButton({
+  children,
+  onPress,
+  bg,
+  borderColor,
+  accessibilityLabel,
+  reducedMotion,
+}: {
+  children: React.ReactNode;
+  onPress: () => void;
+  bg: string;
+  borderColor: string;
+  accessibilityLabel?: string;
+  reducedMotion: boolean;
+}) {
+  const scale = useRef(new Animated.Value(1)).current;
+  const opacity = useRef(new Animated.Value(1)).current;
+
+  const animatePress = (pressed: boolean) => {
+    if (reducedMotion) return;
+    Animated.parallel([
+      Animated.spring(scale, {
+        toValue: pressed ? 0.88 : 1,
+        tension: 280,
+        friction: 14,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacity, {
+        toValue: pressed ? 0.7 : 1,
+        duration: pressed ? 70 : 120,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  };
+
+  return (
+    <Pressable
+      onPress={onPress}
+      onPressIn={() => animatePress(true)}
+      onPressOut={() => animatePress(false)}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+    >
+      <Animated.View
+        style={[
+          styles.padBtn,
+          {
+            backgroundColor: bg,
+            borderColor,
+            opacity,
+            transform: [{ scale }],
+          },
+        ]}
+      >
+        {children}
+      </Animated.View>
+    </Pressable>
   );
 }
 
@@ -360,10 +508,21 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.md,
   },
   dot: {
-    width: 14,
-    height: 14,
+    width: 15,
+    height: 15,
     borderRadius: RADIUS.pill,
     borderWidth: 2,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dotFill: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: RADIUS.pill,
   },
   error: {
     fontSize: 13,
