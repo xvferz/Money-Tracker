@@ -22,12 +22,20 @@ import {
 } from '@/core/db/repositories';
 import {
   formatRupiah,
+  formatThousandInput,
   parseUnsignedIntegerInput,
   safeParseTags,
   toIsoDateTime,
 } from '@/core/utils/format';
 import { parseQuickEntry } from '@/core/utils/quickParser';
-import { BottomSheetModal, Chip, CurrencyText, PrimaryButton } from '@/ui/components';
+import {
+  BottomSheetModal,
+  Chip,
+  CurrencyText,
+  MoneyInput,
+  PrimaryButton,
+  triggerLayoutTransition,
+} from '@/ui/components';
 import { RADIUS, SPACING, useTheme } from '@/ui/theme';
 
 interface QuickAddModalProps {
@@ -53,7 +61,7 @@ export function QuickAddModal({
   initialType = 'expense',
   initialWalletId,
 }: QuickAddModalProps) {
-  const { theme } = useTheme();
+  const { theme, reducedMotion } = useTheme();
   const activeWallets = useMemo(() => wallets.filter((w) => w.is_archived === 0), [wallets]);
   const activeCategories = useMemo(() => categories.filter((c) => c.is_archived === 0), [categories]);
 
@@ -79,8 +87,12 @@ export function QuickAddModal({
     if (editingTx) {
       setMode('tap');
       setTxType(editingTx.type);
-      setAmountRaw(editingTx.type === 'adjustment' ? String(editingTx.amount) : String(Math.abs(editingTx.amount)));
-      setAdminFeeRaw(editingTx.admin_fee > 0 ? String(editingTx.admin_fee) : '');
+      setAmountRaw(
+        editingTx.type === 'adjustment'
+          ? formatThousandInput(String(editingTx.amount), true)
+          : formatThousandInput(String(Math.abs(editingTx.amount)))
+      );
+      setAdminFeeRaw(editingTx.admin_fee > 0 ? formatThousandInput(String(editingTx.admin_fee)) : '');
       setWalletId(editingTx.wallet_id);
       setToWalletId(editingTx.to_wallet_id || '');
       setCategoryId(editingTx.category_id);
@@ -136,8 +148,8 @@ export function QuickAddModal({
     }
     setErrorMsg(null);
     setTxType(parsedPreview.type);
-    setAmountRaw(String(parsedPreview.amount));
-    setAdminFeeRaw(parsedPreview.adminFee > 0 ? String(parsedPreview.adminFee) : '');
+    setAmountRaw(formatThousandInput(String(parsedPreview.amount)));
+    setAdminFeeRaw(parsedPreview.adminFee > 0 ? formatThousandInput(String(parsedPreview.adminFee)) : '');
     if (parsedPreview.walletId) setWalletId(parsedPreview.walletId);
     if (parsedPreview.toWalletId) setToWalletId(parsedPreview.toWalletId);
     if (parsedPreview.categoryId) setCategoryId(parsedPreview.categoryId);
@@ -287,7 +299,10 @@ export function QuickAddModal({
         {!editingTx ? (
           <View style={[styles.modeSwitch, { backgroundColor: theme.surfaceAlt }]}>
             <TouchableOpacity
-              onPress={() => setMode('tap')}
+              onPress={() => {
+                triggerLayoutTransition(reducedMotion);
+                setMode('tap');
+              }}
               style={[
                 styles.modeBtn,
                 mode === 'tap' && { backgroundColor: theme.surface },
@@ -308,7 +323,10 @@ export function QuickAddModal({
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
-              onPress={() => setMode('text')}
+              onPress={() => {
+                triggerLayoutTransition(reducedMotion);
+                setMode('text');
+              }}
               style={[
                 styles.modeBtn,
                 mode === 'text' && { backgroundColor: theme.surface },
@@ -480,26 +498,18 @@ export function QuickAddModal({
               </View>
             </ScrollView>
 
-            <View
-              style={[
-                styles.amountBox,
-                { backgroundColor: theme.bg, borderColor: theme.border },
-              ]}
-            >
-              <Text style={[styles.amountPrefix, { color: theme.textSecondary }]}>Rp</Text>
-              <TextInput
-                value={amountRaw}
-                onChangeText={(t) => {
-                  setAmountRaw(t);
-                  setErrorMsg(null);
-                }}
-                keyboardType={txType === 'adjustment' && editingTx ? 'numbers-and-punctuation' : 'number-pad'}
-                placeholder={txType === 'adjustment' && !editingTx ? 'Saldo asli saat ini' : '0'}
-                placeholderTextColor={theme.textMuted}
-                autoFocus={!editingTx}
-                style={[styles.amountInput, { color: theme.text }]}
-              />
-            </View>
+            <MoneyInput
+              value={amountRaw}
+              onChangeValue={(t) => {
+                setAmountRaw(t);
+                setErrorMsg(null);
+              }}
+              allowNegative={txType === 'adjustment' && !!editingTx}
+              placeholder={txType === 'adjustment' && !editingTx ? 'Saldo asli saat ini' : '0'}
+              autoFocus={!editingTx}
+              style={styles.amountBox}
+              inputStyle={styles.amountInput}
+            />
 
             {txType === 'adjustment' && !editingTx && selectedWallet ? (
               <View style={[styles.infoStrip, { backgroundColor: theme.warningSoft }]}>
@@ -550,16 +560,10 @@ export function QuickAddModal({
                 <Text style={[styles.label, { color: theme.textSecondary }]}>
                   Biaya Admin (opsional, dicatat di kategori Biaya Admin)
                 </Text>
-                <TextInput
+                <MoneyInput
                   value={adminFeeRaw}
-                  onChangeText={setAdminFeeRaw}
-                  keyboardType="number-pad"
+                  onChangeValue={setAdminFeeRaw}
                   placeholder="0"
-                  placeholderTextColor={theme.textMuted}
-                  style={[
-                    styles.textInput,
-                    { backgroundColor: theme.bg, borderColor: theme.border, color: theme.text },
-                  ]}
                 />
               </>
             ) : null}

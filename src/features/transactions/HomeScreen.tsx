@@ -24,7 +24,14 @@ import {
   getMonthLabel,
   safeParseTags,
 } from '@/core/utils/format';
-import { Card, CurrencyText, EmptyState, ScreenHeader } from '@/ui/components';
+import {
+  AnimatedFadeIn,
+  Card,
+  CurrencyText,
+  EmptyState,
+  RollingCurrency,
+  ScreenHeader,
+} from '@/ui/components';
 import { RADIUS, SPACING, useTheme } from '@/ui/theme';
 import { TransactionFilterSheet } from './TransactionFilterSheet';
 
@@ -115,82 +122,89 @@ export function HomeScreen({
         subtitle={`Ringkasan ${currentMonthLabel}`}
       />
 
-      <Card style={[styles.heroCard, { backgroundColor: theme.primary, borderColor: theme.primary }]}>
-        <Text style={[styles.heroLabel, { color: 'rgba(255,255,255,0.82)' }]}>
-          Total Saldo Bersih
-        </Text>
-        <CurrencyText
-          value={formatRupiah(netBalance)}
-          style={styles.heroAmount}
-        />
-        <View style={styles.heroDivider} />
-        <View style={styles.heroSubRow}>
-          <View style={styles.heroStat}>
-            <Text style={styles.heroStatLabel}>Masuk Bulan Ini</Text>
-            <CurrencyText value={formatRupiah(monthlyIncome)} style={styles.heroStatVal} />
+      <AnimatedFadeIn delay={0}>
+        <Card style={[styles.heroCard, { backgroundColor: theme.primary, borderColor: theme.primary }]}>
+          <Text style={[styles.heroLabel, { color: 'rgba(255,255,255,0.82)' }]}>
+            Total Saldo Bersih
+          </Text>
+          <RollingCurrency value={netBalance} style={[styles.heroAmount, { color: theme.onPrimary }]} />
+          <View style={styles.heroDivider} />
+          <View style={styles.heroSubRow}>
+            <View style={styles.heroStat}>
+              <Text style={[styles.heroStatLabel, { color: 'rgba(255,255,255,0.82)' }]}>Masuk</Text>
+              <RollingCurrency
+                value={monthlyIncome}
+                style={[styles.heroStatVal, { color: theme.onPrimary }]}
+              />
+            </View>
+            <View style={styles.heroStatRight}>
+              <Text style={[styles.heroStatLabel, { color: 'rgba(255,255,255,0.82)' }]}>Keluar</Text>
+              <RollingCurrency
+                value={monthlyExpense}
+                style={[styles.heroStatVal, { color: theme.onPrimary }]}
+              />
+            </View>
           </View>
-          <View style={styles.heroStatRight}>
-            <Text style={styles.heroStatLabel}>Keluar Bulan Ini</Text>
-            <CurrencyText value={formatRupiah(monthlyExpense)} style={styles.heroStatVal} />
-          </View>
-        </View>
-      </Card>
+        </Card>
+      </AnimatedFadeIn>
 
-      <Card
-        style={[
-          styles.safeCard,
-          safeToSpend.isDeficit
-            ? { backgroundColor: theme.expenseSoft, borderColor: theme.expense }
-            : { backgroundColor: theme.surface, borderColor: theme.border },
-        ]}
-      >
-        <View style={styles.safeTopRow}>
-          <View style={styles.safeLeft}>
-            <Text
-              style={[
-                styles.safeLabel,
-                { color: safeToSpend.isDeficit ? theme.expense : theme.textSecondary },
-              ]}
-            >
-              Safe-to-Spend Harian
-            </Text>
-            <CurrencyText
-              value={formatRupiah(safeToSpend.dailyAmount)}
-              style={[
-                styles.safeValue,
-                { color: safeToSpend.isDeficit ? theme.expense : theme.text },
-              ]}
-            />
-          </View>
-          <View
-            style={[
-              styles.safeStatusBox,
-              {
-                backgroundColor: safeToSpend.isDeficit ? theme.expense : theme.primarySoft,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.safeStatusText,
-                { color: safeToSpend.isDeficit ? '#FFFFFF' : theme.primary },
-              ]}
-            >
-              {safeToSpend.isDeficit ? 'Defisit' : `${safeToSpend.remainingDays} hari`}
-            </Text>
-          </View>
-        </View>
-        <Text
+      <AnimatedFadeIn delay={70}>
+        <Card
           style={[
-            styles.safeNote,
-            { color: safeToSpend.isDeficit ? theme.expense : theme.textMuted },
+            styles.safeCard,
+            safeToSpend.isDeficit
+              ? { backgroundColor: theme.expenseSoft, borderColor: theme.expense }
+              : { backgroundColor: theme.surface, borderColor: theme.border },
           ]}
         >
-          {safeToSpend.isDeficit
-            ? `Defisit ${formatRupiah(safeToSpend.deficitAmount)} setelah dikurangi tagihan rutin dan target bulan ini.`
-            : `Tersisa ${formatRupiah(safeToSpend.rawAvailable)} setelah tagihan rutin (${formatRupiah(safeToSpend.remainingRecurringThisMonth)}) dan target (${formatRupiah(safeToSpend.remainingGoalsDueThisMonth)}).`}
-        </Text>
-      </Card>
+          <View style={styles.safeTopRow}>
+            <View style={styles.safeLeft}>
+              <Text
+                style={[
+                  styles.safeLabel,
+                  { color: safeToSpend.isDeficit ? theme.expense : theme.textSecondary },
+                ]}
+              >
+                Safe-to-Spend Harian
+              </Text>
+              <RollingCurrency
+                value={safeToSpend.dailyAmount}
+                style={[
+                  styles.safeValue,
+                  { color: safeToSpend.isDeficit ? theme.expense : theme.text },
+                ]}
+              />
+            </View>
+            <View
+              style={[
+                styles.safeStatusBox,
+                {
+                  backgroundColor: safeToSpend.isDeficit ? theme.expense : theme.primarySoft,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.safeStatusText,
+                  { color: safeToSpend.isDeficit ? '#FFFFFF' : theme.primary },
+                ]}
+              >
+                {safeToSpend.isDeficit ? 'Defisit' : `${safeToSpend.remainingDays} hari`}
+              </Text>
+            </View>
+          </View>
+          <Text
+            style={[
+              styles.safeNote,
+              { color: safeToSpend.isDeficit ? theme.expense : theme.textMuted },
+            ]}
+          >
+            {safeToSpend.isDeficit
+              ? `Defisit ${formatRupiah(safeToSpend.deficitAmount)} setelah tagihan rutin & target bulan ini.`
+              : `Sisa ${formatRupiah(safeToSpend.rawAvailable)} setelah tagihan & target bulan ini.`}
+          </Text>
+        </Card>
+      </AnimatedFadeIn>
 
       {showBackupReminder && transactions.length > 0 ? (
         <TouchableOpacity

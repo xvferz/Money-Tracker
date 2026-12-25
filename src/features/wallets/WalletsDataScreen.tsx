@@ -10,7 +10,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import * as LocalAuthentication from 'expo-local-authentication';
 import { Ionicons } from '@expo/vector-icons';
 import {
   WALLET_TYPE_ICONS,
@@ -26,17 +25,16 @@ import {
   createCategory,
   createWallet,
   reconcileWalletBalance,
-  setMeta,
   updateWallet,
 } from '@/core/db/repositories';
-import { createPinHash } from '@/core/utils/crypto';
-import { formatRupiah, parseIntegerInput } from '@/core/utils/format';
+import { formatRupiah, formatThousandInput, parseIntegerInput } from '@/core/utils/format';
 import { BackupPanel } from '@/features/backup/BackupPanel';
 import {
   BottomSheetModal,
   Card,
   Chip,
   CurrencyText,
+  MoneyInput,
   PrimaryButton,
   ScreenHeader,
 } from '@/ui/components';
@@ -46,25 +44,21 @@ interface WalletsDataScreenProps {
   wallets: WalletWithBalance[];
   categories: CategoryWithMeta[];
   lastBackupAt: string;
-  pinEnabled: boolean;
-  biometricEnabled: boolean;
   refreshing: boolean;
   onRefresh: () => void;
 }
 
 const WALLET_TYPES: WalletType[] = ['cash', 'bank', 'ewallet', 'savings', 'credit', 'paylater'];
-const CATEGORY_COLORS = ['#0F5C4D', '#2B6C9E', '#C25934', '#7A5499', '#B84A62', '#B07B18', '#5C6B73'];
+const CATEGORY_COLORS = ['#0F5C4D', '#1B5E8A', '#A84A2F', '#63408C', '#B84A62', '#B07B18', '#5C6B73'];
 
 export function WalletsDataScreen({
   wallets,
   categories,
   lastBackupAt,
-  pinEnabled,
-  biometricEnabled,
   refreshing,
   onRefresh,
 }: WalletsDataScreenProps) {
-  const { theme, toggleTheme } = useTheme();
+  const { theme } = useTheme();
 
   // Wallet modal state
   const [walletModal, setWalletModal] = useState(false);
@@ -85,10 +79,6 @@ export function WalletsDataScreen({
   const [cColor, setCColor] = useState(CATEGORY_COLORS[0]);
   const [cParentId, setCParentId] = useState<string | null>(null);
 
-  // PIN modal
-  const [pinModal, setPinModal] = useState(false);
-  const [pinInput, setPinInput] = useState('');
-
   const activeWallets = useMemo(() => wallets.filter((w) => w.is_archived === 0), [wallets]);
   const activeCategories = useMemo(
     () => categories.filter((c) => c.is_archived === 0),
@@ -104,7 +94,7 @@ export function WalletsDataScreen({
       setEditingWalletId(w.id);
       setWName(w.name);
       setWType(w.type);
-      setWInitial(String(w.initial_balance));
+      setWInitial(formatThousandInput(String(w.initial_balance), true));
       setWIncludeSafe(w.include_in_safe_to_spend === 1);
     } else {
       setEditingWalletId(null);
@@ -166,45 +156,6 @@ export function WalletsDataScreen({
     }
   };
 
-  const handleSavePin = async () => {
-    const cleaned = pinInput.replace(/[^0-9]/g, '');
-    if (cleaned.length < 4 || cleaned.length > 6) {
-      Alert.alert('PIN tidak valid', 'Masukkan 4 sampai 6 digit angka.');
-      return;
-    }
-    const { hash, salt } = await createPinHash(cleaned);
-    await setMeta('pin_hash', hash);
-    await setMeta('pin_salt', salt);
-    setPinInput('');
-    setPinModal(false);
-    onRefresh();
-    Alert.alert('Aktif', 'Kunci PIN aplikasi sudah diaktifkan.');
-  };
-
-  const handleDisablePin = async () => {
-    await setMeta('pin_hash', '');
-    await setMeta('pin_salt', '');
-    await setMeta('biometric_enabled', '0');
-    onRefresh();
-  };
-
-  const handleToggleBiometric = async (next: boolean) => {
-    if (next) {
-      if (!pinEnabled) {
-        Alert.alert('Aktifkan PIN dulu', 'Siapkan PIN cadangan sebelum mengaktifkan biometrik.');
-        return;
-      }
-      const hasHardware = await LocalAuthentication.hasHardwareAsync();
-      const enrolled = await LocalAuthentication.isEnrolledAsync();
-      if (!hasHardware || !enrolled) {
-        Alert.alert('Tidak tersedia', 'Biometrik belum aktif di perangkat ini.');
-        return;
-      }
-    }
-    await setMeta('biometric_enabled', next ? '1' : '0');
-    onRefresh();
-  };
-
   return (
     <ScrollView
       style={[styles.screen, { backgroundColor: theme.bg }]}
@@ -215,7 +166,7 @@ export function WalletsDataScreen({
     >
       <ScreenHeader
         title="Dompet & Data"
-        subtitle="Kelola dompet, kategori, keamanan, dan backup"
+        subtitle="Kelola dompet, kategori, dan backup"
       />
 
       {/* Wallets Section */}
@@ -244,8 +195,8 @@ export function WalletsDataScreen({
                 <View style={styles.flexOne}>
                   <Text style={[styles.walletName, { color: theme.text }]}>{w.name}</Text>
                   <Text style={[styles.walletMeta, { color: theme.textMuted }]}>
-                    {WALLET_TYPE_LABELS[w.type]} ·{' '}
-                    {w.include_in_safe_to_spend === 1 ? 'Masuk Safe-to-Spend' : 'Dikecualikan'}
+                    {WALLET_TYPE_LABELS[w.type]}
+                    {w.include_in_safe_to_spend === 1 ? '' : ' · Di luar Safe-to-Spend'}
                   </Text>
                 </View>
                 <CurrencyText
@@ -261,11 +212,11 @@ export function WalletsDataScreen({
                 <TouchableOpacity
                   onPress={() => {
                     setRecWallet(w);
-                    setRecActual(String(w.current_balance));
+                    setRecActual(formatThousandInput(String(w.current_balance), true));
                   }}
                   style={[styles.miniBtn, { backgroundColor: theme.surfaceAlt }]}
                 >
-                  <Text style={[styles.miniBtnText, { color: theme.text }]}>Sesuaikan Saldo</Text>
+                  <Text style={[styles.miniBtnText, { color: theme.text }]}>Sesuaikan</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => openAddWallet(w)}
@@ -308,7 +259,7 @@ export function WalletsDataScreen({
       <View style={styles.sectionBlock}>
         <View style={styles.sectionTop}>
           <Text style={[styles.sectionTitle, { color: theme.text }]}>
-            Kategori & Sub-kategori ({activeCategories.length})
+            Kategori ({activeCategories.length})
           </Text>
           <TouchableOpacity onPress={() => setCatModal(true)} style={styles.linkBtn}>
             <Ionicons name="add-circle-outline" size={18} color={theme.primary} />
@@ -328,7 +279,7 @@ export function WalletsDataScreen({
                   {c.parent_name ? `${c.parent_name} / ${c.name}` : c.name}
                 </Text>
                 <Text style={[styles.catTypeTag, { color: theme.textMuted }]}>
-                  ({c.type === 'income' ? 'Masuk' : 'Keluar'})
+                  {c.type === 'income' ? 'Masuk' : 'Keluar'}
                 </Text>
               </View>
               <TouchableOpacity
@@ -352,70 +303,6 @@ export function WalletsDataScreen({
               </TouchableOpacity>
             </View>
           ))}
-        </Card>
-      </View>
-
-      {/* Security & Theme */}
-      <View style={styles.sectionBlock}>
-        <Text style={[styles.sectionTitle, { color: theme.text }]}>Keamanan & Tampilan</Text>
-        <Card style={styles.settingsCard}>
-          <View style={styles.settingRow}>
-            <View style={styles.flexOne}>
-              <Text style={[styles.settingTitle, { color: theme.text }]}>Mode Gelap</Text>
-              <Text style={[styles.settingSub, { color: theme.textMuted }]}>
-                Saat ini: {theme.mode === 'dark' ? 'Gelap' : 'Terang'}
-              </Text>
-            </View>
-            <Switch
-              value={theme.mode === 'dark'}
-              onValueChange={toggleTheme}
-              trackColor={{ true: theme.primary }}
-            />
-          </View>
-
-          <View style={[styles.divider, { backgroundColor: theme.border }]} />
-
-          <View style={styles.settingRow}>
-            <View style={styles.flexOne}>
-              <Text style={[styles.settingTitle, { color: theme.text }]}>Kunci PIN Aplikasi</Text>
-              <Text style={[styles.settingSub, { color: theme.textMuted }]}>
-                {pinEnabled ? 'Aktif (di-hash SHA-256 lokal)' : 'Tidak aktif'}
-              </Text>
-            </View>
-            <TouchableOpacity
-              onPress={() => {
-                if (pinEnabled) {
-                  Alert.alert('Nonaktifkan PIN', 'Hapus kunci PIN dari aplikasi?', [
-                    { text: 'Batal', style: 'cancel' },
-                    { text: 'Hapus', style: 'destructive', onPress: () => void handleDisablePin() },
-                  ]);
-                } else {
-                  setPinModal(true);
-                }
-              }}
-              style={[styles.miniBtn, { backgroundColor: pinEnabled ? theme.expenseSoft : theme.primarySoft }]}
-            >
-              <Text style={[styles.miniBtnText, { color: pinEnabled ? theme.expense : theme.primary }]}>
-                {pinEnabled ? 'Nonaktifkan' : 'Atur PIN'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={[styles.divider, { backgroundColor: theme.border }]} />
-
-          <View style={styles.settingRow}>
-            <View style={styles.flexOne}>
-              <Text style={[styles.settingTitle, { color: theme.text }]}>Buka dengan Biometrik</Text>
-              <Text style={[styles.settingSub, { color: theme.textMuted }]}>
-                Sidik jari / wajah (memerlukan PIN)
-              </Text>
-            </View>
-            <Switch
-              value={biometricEnabled}
-              onValueChange={(v) => void handleToggleBiometric(v)}
-              trackColor={{ true: theme.primary }}
-            />
-          </View>
         </Card>
       </View>
 
@@ -456,16 +343,11 @@ export function WalletsDataScreen({
             </View>
           </ScrollView>
           <Text style={[styles.label, { color: theme.textSecondary }]}>Saldo Awal (Rp)</Text>
-          <TextInput
+          <MoneyInput
             value={wInitial}
-            onChangeText={setWInitial}
-            keyboardType="numbers-and-punctuation"
+            onChangeValue={setWInitial}
+            allowNegative
             placeholder="0"
-            placeholderTextColor={theme.textMuted}
-            style={[
-              styles.input,
-              { backgroundColor: theme.bg, borderColor: theme.border, color: theme.text },
-            ]}
           />
           <View style={styles.switchRow}>
             <Text style={[styles.switchLabel, { color: theme.text }]}>
@@ -479,6 +361,7 @@ export function WalletsDataScreen({
           </View>
           <PrimaryButton
             label="Simpan Dompet"
+            capsule
             onPress={() => void handleSaveWallet()}
             style={styles.modalBtn}
           />
@@ -496,18 +379,15 @@ export function WalletsDataScreen({
           {recWallet ? formatRupiah(recWallet.current_balance) : 'Rp0'}
         </Text>
         <Text style={[styles.label, { color: theme.textSecondary }]}>Saldo Asli Saat Ini (Rp)</Text>
-        <TextInput
+        <MoneyInput
           value={recActual}
-          onChangeText={setRecActual}
-          keyboardType="numbers-and-punctuation"
+          onChangeValue={setRecActual}
+          allowNegative
           autoFocus
-          style={[
-            styles.input,
-            { backgroundColor: theme.bg, borderColor: theme.border, color: theme.text },
-          ]}
         />
         <PrimaryButton
           label="Simpan Penyesuaian"
+          capsule
           onPress={() => void handleReconcile()}
           style={styles.modalBtn}
         />
@@ -590,40 +470,11 @@ export function WalletsDataScreen({
           </View>
           <PrimaryButton
             label="Simpan Kategori"
+            capsule
             onPress={() => void handleSaveCategory()}
             style={styles.modalBtn}
           />
         </ScrollView>
-      </BottomSheetModal>
-
-      {/* PIN Setup Modal */}
-      <BottomSheetModal
-        visible={pinModal}
-        onClose={() => setPinModal(false)}
-        title="Atur PIN Aplikasi"
-      >
-        <Text style={[styles.label, { color: theme.textSecondary }]}>
-          Masukkan 4 sampai 6 digit angka PIN
-        </Text>
-        <TextInput
-          value={pinInput}
-          onChangeText={setPinInput}
-          keyboardType="number-pad"
-          secureTextEntry
-          maxLength={6}
-          autoFocus
-          placeholder="Contoh: 1234"
-          placeholderTextColor={theme.textMuted}
-          style={[
-            styles.input,
-            { backgroundColor: theme.bg, borderColor: theme.border, color: theme.text },
-          ]}
-        />
-        <PrimaryButton
-          label="Aktifkan PIN"
-          onPress={() => void handleSavePin()}
-          style={styles.modalBtn}
-        />
       </BottomSheetModal>
     </ScrollView>
   );
@@ -701,7 +552,7 @@ const styles = StyleSheet.create({
   miniBtn: {
     paddingHorizontal: SPACING.md,
     paddingVertical: 8,
-    borderRadius: RADIUS.sm,
+    borderRadius: RADIUS.pill,
   },
   miniBtnText: {
     fontSize: 12,
@@ -742,26 +593,6 @@ const styles = StyleSheet.create({
   },
   catTypeTag: {
     fontSize: 11,
-  },
-  settingsCard: {
-    gap: SPACING.md,
-  },
-  settingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: SPACING.md,
-  },
-  settingTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  settingSub: {
-    fontSize: 12,
-    marginTop: 2,
-  },
-  divider: {
-    height: 1,
   },
   label: {
     fontSize: 12,

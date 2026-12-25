@@ -8,7 +8,15 @@ import type {
   SpendingInsight,
 } from '@/core/models';
 import { formatCompactRupiah, formatRupiah, getMonthKey, getMonthLabel } from '@/core/utils/format';
-import { Card, CurrencyText, EmptyState, ProgressBar, ScreenHeader } from '@/ui/components';
+import {
+  AnimatedFadeIn,
+  Card,
+  CurrencyText,
+  EmptyState,
+  ProgressBar,
+  RollingCurrency,
+  ScreenHeader,
+} from '@/ui/components';
 import { RADIUS, SPACING, useTheme } from '@/ui/theme';
 
 interface ReportsScreenProps {
@@ -86,41 +94,45 @@ export function ReportsScreen({
         subtitle={`Analisis ${getMonthLabel(getMonthKey())}`}
       />
 
-      <Card style={styles.sectionCard}>
-        <Text style={[styles.cardTitle, { color: theme.text }]}>Rasio Tabungan Bulan Ini</Text>
-        <View style={styles.ratioRow}>
-          <View>
-            <CurrencyText
-              value={`${savingsRatio}%`}
-              style={[
-                styles.ratioBig,
-                { color: surplus >= 0 ? theme.income : theme.expense },
-              ]}
-            />
-            <Text style={[styles.ratioSub, { color: theme.textSecondary }]}>
-              {surplus >= 0
-                ? `Surplus ${formatRupiah(surplus)}`
-                : `Defisit ${formatRupiah(Math.abs(surplus))}`}
-            </Text>
+      <AnimatedFadeIn delay={40}>
+        <Card style={styles.sectionCard}>
+          <Text style={[styles.cardTitle, { color: theme.text }]}>Rasio Tabungan Bulan Ini</Text>
+          <View style={styles.ratioRow}>
+            <View>
+              <RollingCurrency
+                value={savingsRatio}
+                formatter={(n) => `${n}`}
+                suffix="%"
+                style={[
+                  styles.ratioBig,
+                  { color: surplus >= 0 ? theme.income : theme.expense },
+                ]}
+              />
+              <Text style={[styles.ratioSub, { color: theme.textSecondary }]}>
+                {surplus >= 0
+                  ? `Surplus ${formatRupiah(surplus)}`
+                  : `Defisit ${formatRupiah(Math.abs(surplus))}`}
+              </Text>
+            </View>
+            <View style={styles.ratioStats}>
+              <Text style={[styles.ratioStatLine, { color: theme.income }]}>
+                Masuk: {formatCompactRupiah(monthlyIncome)}
+              </Text>
+              <Text style={[styles.ratioStatLine, { color: theme.expense }]}>
+                Keluar: {formatCompactRupiah(monthlyExpense)}
+              </Text>
+            </View>
           </View>
-          <View style={styles.ratioStats}>
-            <Text style={[styles.ratioStatLine, { color: theme.income }]}>
-              Masuk: {formatCompactRupiah(monthlyIncome)}
-            </Text>
-            <Text style={[styles.ratioStatLine, { color: theme.expense }]}>
-              Keluar: {formatCompactRupiah(monthlyExpense)}
-            </Text>
-          </View>
-        </View>
-        <ProgressBar
-          ratio={Math.max(0, Math.min(1, savingsRatio / 100))}
-          color={surplus >= 0 ? theme.income : theme.expense}
-          height={10}
-        />
-        <Text style={[styles.footnote, { color: theme.textMuted }]}>
-          Nominal transfer antar dompet dikecualikan. Biaya admin transfer dicatat di kategori Biaya Admin.
-        </Text>
-      </Card>
+          <ProgressBar
+            ratio={Math.max(0, Math.min(1, savingsRatio / 100))}
+            color={surplus >= 0 ? theme.income : theme.expense}
+            height={10}
+          />
+          <Text style={[styles.footnote, { color: theme.textMuted }]}>
+            Nominal transfer dikecualikan. Biaya admin masuk ke kategori Biaya Admin.
+          </Text>
+        </Card>
+      </AnimatedFadeIn>
 
       {insights.length > 0 ? (
         <View style={styles.insightsWrap}>

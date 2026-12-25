@@ -57,6 +57,20 @@ export function parseUnsignedIntegerInput(raw: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+/**
+ * Formats numeric string input with Indonesian thousand separator dots as the user types.
+ * Example: "2000" -> "2.000", "25000" -> "25.000", "1500000" -> "1.500.000".
+ */
+export function formatThousandInput(raw: string, allowNegative = false): string {
+  const trimmed = raw.trim();
+  const isNegative = allowNegative && trimmed.startsWith('-');
+  const digits = trimmed.replace(/[^0-9]/g, '');
+  if (!digits) return isNegative ? '-' : '';
+  const strippedLeadingZeros = digits.replace(/^0+(?=\d)/, '');
+  const formatted = strippedLeadingZeros.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return isNegative ? `-${formatted}` : formatted;
+}
+
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }

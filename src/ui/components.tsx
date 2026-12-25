@@ -1,20 +1,183 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
+  Easing,
   KeyboardAvoidingView,
+  LayoutAnimation,
   Modal,
   Platform,
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
+  UIManager,
   View,
   type StyleProp,
+  type TextInputProps,
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { formatRupiah, formatThousandInput } from '@/core/utils/format';
 import { RADIUS, SPACING, useTheme } from './theme';
+
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
+
+export function triggerLayoutTransition(reducedMotion = false) {
+  if (reducedMotion) return;
+  LayoutAnimation.configureNext({
+    duration: 240,
+    create: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity },
+    update: { type: LayoutAnimation.Types.spring, springDamping: 0.85 },
+    delete: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity },
+  });
+}
+
+export function AnimatedFadeIn({
+  children,
+  delay = 0,
+  offset = 12,
+  style,
+}: {
+  children: React.ReactNode;
+  delay?: number;
+  offset?: number;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const { reducedMotion } = useTheme();
+  const opacity = useRef(new Animated.Value(reducedMotion ? 1 : 0)).current;
+  const translateY = useRef(new Animated.Value(reducedMotion ? 0 : offset)).current;
+
+  useEffect(() => {
+    if (reducedMotion) {
+      opacity.setValue(1);
+      translateY.setValue(0);
+      return;
+    }
+    const anim = Animated.parallel([
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: 280,
+        delay,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.spring(translateY, {
+        toValue: 0,
+        delay,
+        tension: 65,
+        friction: 11,
+        useNativeDriver: true,
+      }),
+    ]);
+    anim.start();
+    return () => anim.stop();
+  }, [delay, opacity, reducedMotion, translateY]);
+
+  return (
+    <Animated.View style={[style, { opacity, transform: [{ translateY }] }]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+export function ScalePressable({
+  children,
+  onPress,
+  disabled,
+  accessibilityLabel,
+  accessibilityRole = 'button',
+  accessibilityState,
+  style,
+}: {
+  children: React.ReactNode;
+  onPress: () => void;
+  disabled?: boolean;
+  accessibilityLabel?: string;
+  accessibilityRole?: 'button' | 'tab';
+  accessibilityState?: { disabled?: boolean; selected?: boolean };
+  style?: StyleProp<ViewStyle>;
+}) {
+  const { reducedMotion } = useTheme();
+  const scale = useRef(new Animated.Value(1)).current;
+
+  const animateTo = (val: number) => {
+    if (reducedMotion) return;
+    Animated.spring(scale, {
+      toValue: val,
+      tension: 180,
+      friction: 14,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      onPressIn={() => animateTo(0.95)}
+      onPressOut={() => animateTo(1)}
+      accessibilityRole={accessibilityRole}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={accessibilityState}
+    >
+      <Animated.View style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>
+    </Pressable>
+  );
+}
+
+export function RollingCurrency({
+  value,
+  style,
+  showSign = false,
+  suffix = '',
+  formatter,
+}: {
+  value: number;
+  style?: StyleProp<TextStyle>;
+  showSign?: boolean;
+  suffix?: string;
+  formatter?: (n: number) => string;
+}) {
+  const { reducedMotion } = useTheme();
+  const animVal = useRef(new Animated.Value(value)).current;
+  const [displayVal, setDisplayVal] = useState(value);
+  const prevRef = useRef(value);
+
+  useEffect(() => {
+    if (reducedMotion || Math.abs(value - prevRef.current) < 1) {
+      prevRef.current = value;
+      animVal.setValue(value);
+      setDisplayVal(value);
+      return;
+    }
+
+    const listenerId = animVal.addListener(({ value: v }) => {
+      setDisplayVal(Math.round(v));
+    });
+
+    Animated.timing(animVal, {
+      toValue: value,
+      duration: 420,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start(() => {
+      prevRef.current = value;
+      setDisplayVal(value);
+    });
+
+    return () => {
+      animVal.removeListener(listenerId);
+    };
+  }, [animVal, reducedMotion, value]);
+
+  const text = formatter ? formatter(displayVal) : formatRupiah(displayVal, showSign);
+  return <Text style={[styles.tabular, style]}>{`${text}${suffix}`}</Text>;
+}
 
 export function Card({
   children,
@@ -44,12 +207,14 @@ export function ScreenHeader({
   title,
   subtitle,
   rightAction,
+  showSettings = true,
 }: {
   title: string;
   subtitle?: string;
   rightAction?: React.ReactNode;
+  showSettings?: boolean;
 }) {
-  const { theme } = useTheme();
+  const { theme, openSettings } = useTheme();
   return (
     <View style={styles.header}>
       <View style={styles.headerLeft}>
@@ -58,7 +223,23 @@ export function ScreenHeader({
           <Text style={[styles.headerSubtitle, { color: theme.textSecondary }]}>{subtitle}</Text>
         ) : null}
       </View>
-      {rightAction ? <View>{rightAction}</View> : null}
+      <View style={styles.headerRight}>
+        {rightAction}
+        {showSettings ? (
+          <TouchableOpacity
+            onPress={openSettings}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Pengaturan"
+            style={[
+              styles.settingsBtn,
+              { backgroundColor: theme.surface, borderColor: theme.border },
+            ]}
+          >
+            <Ionicons name="settings-outline" size={20} color={theme.text} />
+          </TouchableOpacity>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -73,6 +254,57 @@ export function CurrencyText({
   return <Text style={[styles.tabular, style]}>{value}</Text>;
 }
 
+export function MoneyInput({
+  value,
+  onChangeValue,
+  allowNegative = false,
+  placeholder = '0',
+  autoFocus,
+  style,
+  inputStyle,
+  showPrefix = true,
+  ...rest
+}: {
+  value: string;
+  onChangeValue: (formatted: string) => void;
+  allowNegative?: boolean;
+  placeholder?: string;
+  autoFocus?: boolean;
+  style?: StyleProp<ViewStyle>;
+  inputStyle?: StyleProp<TextStyle>;
+  showPrefix?: boolean;
+} & Omit<TextInputProps, 'value' | 'onChangeText' | 'style'>) {
+  const { theme } = useTheme();
+
+  const handleChange = (raw: string) => {
+    onChangeValue(formatThousandInput(raw, allowNegative));
+  };
+
+  return (
+    <View
+      style={[
+        styles.moneyWrap,
+        { backgroundColor: theme.bg, borderColor: theme.border },
+        style,
+      ]}
+    >
+      {showPrefix ? (
+        <Text style={[styles.moneyPrefix, { color: theme.textSecondary }]}>Rp</Text>
+      ) : null}
+      <TextInput
+        {...rest}
+        value={value}
+        onChangeText={handleChange}
+        keyboardType={allowNegative ? 'numbers-and-punctuation' : 'number-pad'}
+        placeholder={placeholder}
+        placeholderTextColor={theme.textMuted}
+        autoFocus={autoFocus}
+        style={[styles.moneyInput, { color: theme.text }, inputStyle]}
+      />
+    </View>
+  );
+}
+
 export function PrimaryButton({
   label,
   onPress,
@@ -80,6 +312,7 @@ export function PrimaryButton({
   loading,
   variant = 'primary',
   icon,
+  capsule = false,
   style,
 }: {
   label: string;
@@ -88,6 +321,7 @@ export function PrimaryButton({
   loading?: boolean;
   variant?: 'primary' | 'danger' | 'outline';
   icon?: keyof typeof Ionicons.glyphMap;
+  capsule?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const { theme } = useTheme();
@@ -106,11 +340,9 @@ export function PrimaryButton({
   const borderColor = variant === 'outline' ? theme.border : 'transparent';
 
   return (
-    <TouchableOpacity
+    <ScalePressable
       onPress={onPress}
       disabled={disabled || loading}
-      activeOpacity={0.82}
-      accessibilityRole="button"
       accessibilityState={{ disabled: !!(disabled || loading) }}
       style={[
         styles.button,
@@ -118,6 +350,7 @@ export function PrimaryButton({
           backgroundColor: bg,
           borderColor,
           borderWidth: variant === 'outline' ? 1 : 0,
+          borderRadius: capsule ? RADIUS.pill : RADIUS.md,
           opacity: disabled ? 0.5 : 1,
         },
         style,
@@ -131,7 +364,7 @@ export function PrimaryButton({
           <Text style={[styles.buttonLabel, { color: fg }]}>{label}</Text>
         </View>
       )}
-    </TouchableOpacity>
+    </ScalePressable>
   );
 }
 
@@ -234,7 +467,7 @@ export function EmptyState({
       <Text style={[styles.stateTitle, { color: theme.text }]}>{title}</Text>
       <Text style={[styles.stateMessage, { color: theme.textSecondary }]}>{message}</Text>
       {actionLabel && onAction ? (
-        <PrimaryButton label={actionLabel} onPress={onAction} style={styles.stateBtn} />
+        <PrimaryButton label={actionLabel} onPress={onAction} capsule style={styles.stateBtn} />
       ) : null}
     </View>
   );
@@ -272,6 +505,7 @@ export function ErrorState({
           label="Coba lagi"
           onPress={onRetry}
           variant="outline"
+          capsule
           style={styles.stateBtn}
         />
       ) : null}
@@ -290,20 +524,78 @@ export function BottomSheetModal({
   title: string;
   children: React.ReactNode;
 }) {
-  const { theme } = useTheme();
+  const { theme, reducedMotion } = useTheme();
+  const [rendered, setRendered] = useState(visible);
+  const backdropOpacity = useRef(new Animated.Value(0)).current;
+  const sheetY = useRef(new Animated.Value(40)).current;
+
+  useEffect(() => {
+    if (visible) {
+      setRendered(true);
+      if (reducedMotion) {
+        backdropOpacity.setValue(1);
+        sheetY.setValue(0);
+      } else {
+        Animated.parallel([
+          Animated.timing(backdropOpacity, {
+            toValue: 1,
+            duration: 200,
+            useNativeDriver: true,
+          }),
+          Animated.spring(sheetY, {
+            toValue: 0,
+            tension: 75,
+            friction: 12,
+            useNativeDriver: true,
+          }),
+        ]).start();
+      }
+    } else if (rendered) {
+      if (reducedMotion) {
+        backdropOpacity.setValue(0);
+        sheetY.setValue(40);
+        setRendered(false);
+      } else {
+        Animated.parallel([
+          Animated.timing(backdropOpacity, {
+            toValue: 0,
+            duration: 160,
+            useNativeDriver: true,
+          }),
+          Animated.timing(sheetY, {
+            toValue: 60,
+            duration: 160,
+            easing: Easing.in(Easing.quad),
+            useNativeDriver: true,
+          }),
+        ]).start(() => setRendered(false));
+      }
+    }
+  }, [backdropOpacity, reducedMotion, rendered, sheetY, visible]);
+
+  if (!rendered) return null;
+
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={rendered} transparent animationType="none" onRequestClose={onClose}>
       <KeyboardAvoidingView
-        style={[styles.modalOverlay, { backgroundColor: theme.scrim }]}
+        style={styles.modalOverlay}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <Pressable style={styles.modalBackdrop} onPress={onClose} />
-        <View
+        <Animated.View
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: theme.scrim, opacity: backdropOpacity },
+          ]}
+        >
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        </Animated.View>
+        <Animated.View
           style={[
             styles.sheetContainer,
             {
               backgroundColor: theme.surface,
               borderColor: theme.border,
+              transform: [{ translateY: sheetY }],
             },
           ]}
         >
@@ -320,7 +612,7 @@ export function BottomSheetModal({
             </TouchableOpacity>
           </View>
           {children}
-        </View>
+        </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -344,10 +636,23 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingRight: SPACING.sm,
   },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+  },
+  settingsBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   headerTitle: {
     fontSize: 22,
     fontWeight: '700',
-    letterSpacing: -0.3,
+    letterSpacing: -0.4,
   },
   headerSubtitle: {
     fontSize: 13,
@@ -356,9 +661,28 @@ const styles = StyleSheet.create({
   tabular: {
     fontVariant: ['tabular-nums'],
   },
+  moneyWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: SPACING.md,
+    minHeight: 46,
+  },
+  moneyPrefix: {
+    fontSize: 14,
+    fontWeight: '600',
+    marginRight: 6,
+  },
+  moneyInput: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+    paddingVertical: 10,
+  },
   button: {
     minHeight: 48,
-    borderRadius: RADIUS.md,
     paddingHorizontal: SPACING.lg,
     alignItems: 'center',
     justifyContent: 'center',
@@ -432,9 +756,6 @@ const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
     justifyContent: 'flex-end',
-  },
-  modalBackdrop: {
-    flex: 1,
   },
   sheetContainer: {
     borderTopLeftRadius: RADIUS.xl,

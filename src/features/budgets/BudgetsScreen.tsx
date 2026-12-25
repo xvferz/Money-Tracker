@@ -36,20 +36,24 @@ import {
 import {
   formatRupiah,
   formatShortDate,
+  formatThousandInput,
   getMonthKey,
   getWeekKey,
   parseUnsignedIntegerInput,
   toIsoDateTime,
 } from '@/core/utils/format';
 import {
+  AnimatedFadeIn,
   BottomSheetModal,
   Card,
   Chip,
   CurrencyText,
   EmptyState,
+  MoneyInput,
   PrimaryButton,
   ProgressBar,
   ScreenHeader,
+  triggerLayoutTransition,
 } from '@/ui/components';
 import { RADIUS, SPACING, useTheme } from '@/ui/theme';
 import { scheduleRecurringNotifications } from './notifications';
@@ -75,7 +79,7 @@ export function BudgetsScreen({
   refreshing,
   onRefresh,
 }: BudgetsScreenProps) {
-  const { theme } = useTheme();
+  const { theme, reducedMotion } = useTheme();
   const [subTab, setSubTab] = useState<SubTab>('budgets');
 
   // Budget modal
@@ -141,8 +145,8 @@ export function BudgetsScreen({
     if (goal) {
       setEditingGoalId(goal.id);
       setGName(goal.name);
-      setGTarget(String(goal.target_amount));
-      setGCurrent(String(goal.current_amount));
+      setGTarget(formatThousandInput(String(goal.target_amount)));
+      setGCurrent(formatThousandInput(String(goal.current_amount)));
       setGDate(goal.target_date ? goal.target_date.slice(0, 10) : '');
       setGWalletId(goal.wallet_id);
     } else {
@@ -228,19 +232,18 @@ export function BudgetsScreen({
     }
   };
 
-  const renderAddAction = () => (
-    <TouchableOpacity
-      onPress={() => {
-        if (subTab === 'budgets') openAddBudget();
-        else if (subTab === 'goals') openAddGoal();
-        else openAddRecurring();
-      }}
-      accessibilityLabel="Tambah baru"
-      style={[styles.addBtn, { backgroundColor: theme.primary }]}
-    >
-      <Ionicons name="add" size={22} color={theme.onPrimary} />
-    </TouchableOpacity>
-  );
+  const handlePrimaryAdd = () => {
+    if (subTab === 'budgets') openAddBudget();
+    else if (subTab === 'goals') openAddGoal();
+    else openAddRecurring();
+  };
+
+  const addCtaLabel =
+    subTab === 'budgets'
+      ? 'Tambah Anggaran'
+      : subTab === 'goals'
+        ? 'Tambah Target'
+        : 'Tambah Jadwal Rutin';
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.bg }]}>
@@ -252,8 +255,7 @@ export function BudgetsScreen({
       >
         <ScreenHeader
           title="Anggaran & Rutin"
-          subtitle="Kontrol batas belanja, target, dan tagihan"
-          rightAction={renderAddAction()}
+          subtitle="Batas belanja, target, dan tagihan"
         />
 
         <View style={[styles.segment, { backgroundColor: theme.surfaceAlt }]}>
@@ -266,7 +268,10 @@ export function BudgetsScreen({
           ).map((item) => (
             <TouchableOpacity
               key={item.id}
-              onPress={() => setSubTab(item.id)}
+              onPress={() => {
+                triggerLayoutTransition(reducedMotion);
+                setSubTab(item.id);
+              }}
               style={[
                 styles.segmentItem,
                 subTab === item.id && { backgroundColor: theme.surface },
@@ -283,6 +288,16 @@ export function BudgetsScreen({
             </TouchableOpacity>
           ))}
         </View>
+
+        <AnimatedFadeIn delay={30} style={styles.capsuleWrap}>
+          <PrimaryButton
+            label={addCtaLabel}
+            icon="add"
+            capsule
+            onPress={handlePrimaryAdd}
+            style={styles.capsuleBtn}
+          />
+        </AnimatedFadeIn>
 
         {subTab === 'budgets' ? (
           budgets.length === 0 ? (
@@ -579,18 +594,8 @@ export function BudgetsScreen({
           </View>
         </ScrollView>
         <Text style={[styles.label, { color: theme.textSecondary }]}>Batas Nominal (Rp)</Text>
-        <TextInput
-          value={bLimit}
-          onChangeText={setBLimit}
-          keyboardType="number-pad"
-          placeholder="Contoh: 1500000"
-          placeholderTextColor={theme.textMuted}
-          style={[
-            styles.input,
-            { backgroundColor: theme.bg, borderColor: theme.border, color: theme.text },
-          ]}
-        />
-        <PrimaryButton label="Simpan Anggaran" onPress={() => void handleSaveBudget()} style={styles.modalBtn} />
+        <MoneyInput value={bLimit} onChangeValue={setBLimit} placeholder="1.500.000" />
+        <PrimaryButton label="Simpan Anggaran" capsule onPress={() => void handleSaveBudget()} style={styles.modalBtn} />
       </BottomSheetModal>
 
       {/* Goal Modal */}
@@ -612,29 +617,9 @@ export function BudgetsScreen({
             ]}
           />
           <Text style={[styles.label, { color: theme.textSecondary }]}>Nominal Target (Rp)</Text>
-          <TextInput
-            value={gTarget}
-            onChangeText={setGTarget}
-            keyboardType="number-pad"
-            placeholder="10000000"
-            placeholderTextColor={theme.textMuted}
-            style={[
-              styles.input,
-              { backgroundColor: theme.bg, borderColor: theme.border, color: theme.text },
-            ]}
-          />
+          <MoneyInput value={gTarget} onChangeValue={setGTarget} placeholder="10.000.000" />
           <Text style={[styles.label, { color: theme.textSecondary }]}>Terkumpul Saat Ini (Rp)</Text>
-          <TextInput
-            value={gCurrent}
-            onChangeText={setGCurrent}
-            keyboardType="number-pad"
-            placeholder="0"
-            placeholderTextColor={theme.textMuted}
-            style={[
-              styles.input,
-              { backgroundColor: theme.bg, borderColor: theme.border, color: theme.text },
-            ]}
-          />
+          <MoneyInput value={gCurrent} onChangeValue={setGCurrent} placeholder="0" />
           <Text style={[styles.label, { color: theme.textSecondary }]}>
             Tenggat (opsional, YYYY-MM-DD)
           </Text>
@@ -659,19 +644,8 @@ export function BudgetsScreen({
         title={`Tambah Dana: ${contribGoal?.name || ''}`}
       >
         <Text style={[styles.label, { color: theme.textSecondary }]}>Nominal Setoran (Rp)</Text>
-        <TextInput
-          value={contribRaw}
-          onChangeText={setContribRaw}
-          keyboardType="number-pad"
-          placeholder="250000"
-          placeholderTextColor={theme.textMuted}
-          autoFocus
-          style={[
-            styles.input,
-            { backgroundColor: theme.bg, borderColor: theme.border, color: theme.text },
-          ]}
-        />
-        <PrimaryButton label="Tambahkan" onPress={() => void handleContributeGoal()} style={styles.modalBtn} />
+        <MoneyInput value={contribRaw} onChangeValue={setContribRaw} placeholder="250.000" autoFocus />
+        <PrimaryButton label="Tambahkan" capsule onPress={() => void handleContributeGoal()} style={styles.modalBtn} />
       </BottomSheetModal>
 
       {/* Recurring Modal */}
@@ -707,17 +681,7 @@ export function BudgetsScreen({
             ]}
           />
           <Text style={[styles.label, { color: theme.textSecondary }]}>Nominal (Rp)</Text>
-          <TextInput
-            value={rAmount}
-            onChangeText={setRAmount}
-            keyboardType="number-pad"
-            placeholder="300000"
-            placeholderTextColor={theme.textMuted}
-            style={[
-              styles.input,
-              { backgroundColor: theme.bg, borderColor: theme.border, color: theme.text },
-            ]}
-          />
+          <MoneyInput value={rAmount} onChangeValue={setRAmount} placeholder="300.000" />
           <Text style={[styles.label, { color: theme.textSecondary }]}>Frekuensi</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             <View style={styles.rowGap}>
@@ -779,6 +743,13 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.md,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  capsuleWrap: {
+    paddingHorizontal: SPACING.lg,
+    marginBottom: SPACING.md,
+  },
+  capsuleBtn: {
+    minHeight: 46,
   },
   segment: {
     flexDirection: 'row',

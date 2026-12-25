@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { CategoryWithMeta, TransactionFilter, WalletWithBalance } from '@/core/models';
-import { parseUnsignedIntegerInput } from '@/core/utils/format';
-import { BottomSheetModal, Chip, PrimaryButton } from '@/ui/components';
+import { formatThousandInput, parseUnsignedIntegerInput } from '@/core/utils/format';
+import { BottomSheetModal, Chip, MoneyInput, PrimaryButton } from '@/ui/components';
 import { RADIUS, SPACING, useTheme } from '@/ui/theme';
 
 interface TransactionFilterSheetProps {
@@ -39,9 +39,9 @@ export function TransactionFilterSheet({
     setType(filter.type || 'all');
     setWalletId(filter.walletId || null);
     setCategoryId(filter.categoryId || null);
-    setExactRaw(filter.exactAmount ? String(filter.exactAmount) : '');
-    setMinRaw(filter.minAmount ? String(filter.minAmount) : '');
-    setMaxRaw(filter.maxAmount ? String(filter.maxAmount) : '');
+    setExactRaw(filter.exactAmount ? formatThousandInput(String(filter.exactAmount)) : '');
+    setMinRaw(filter.minAmount ? formatThousandInput(String(filter.minAmount)) : '');
+    setMaxRaw(filter.maxAmount ? formatThousandInput(String(filter.maxAmount)) : '');
     setDateFrom(filter.dateFrom || '');
     setDateTo(filter.dateTo || '');
   }, [visible, filter]);
@@ -100,46 +100,20 @@ export function TransactionFilterSheet({
         </ScrollView>
 
         <Text style={[styles.label, { color: theme.textSecondary }]}>Nominal Tepat (Rp)</Text>
-        <TextInput
+        <MoneyInput
           value={exactRaw}
-          onChangeText={setExactRaw}
-          keyboardType="number-pad"
+          onChangeValue={setExactRaw}
           placeholder="Kosongkan jika pakai rentang"
-          placeholderTextColor={theme.textMuted}
-          style={[
-            styles.input,
-            { backgroundColor: theme.bg, borderColor: theme.border, color: theme.text },
-          ]}
         />
 
         <View style={styles.twoCol}>
           <View style={styles.col}>
             <Text style={[styles.label, { color: theme.textSecondary }]}>Minimal (Rp)</Text>
-            <TextInput
-              value={minRaw}
-              onChangeText={setMinRaw}
-              keyboardType="number-pad"
-              placeholder="0"
-              placeholderTextColor={theme.textMuted}
-              style={[
-                styles.input,
-                { backgroundColor: theme.bg, borderColor: theme.border, color: theme.text },
-              ]}
-            />
+            <MoneyInput value={minRaw} onChangeValue={setMinRaw} placeholder="0" />
           </View>
           <View style={styles.col}>
             <Text style={[styles.label, { color: theme.textSecondary }]}>Maksimal (Rp)</Text>
-            <TextInput
-              value={maxRaw}
-              onChangeText={setMaxRaw}
-              keyboardType="number-pad"
-              placeholder="0"
-              placeholderTextColor={theme.textMuted}
-              style={[
-                styles.input,
-                { backgroundColor: theme.bg, borderColor: theme.border, color: theme.text },
-              ]}
-            />
+            <MoneyInput value={maxRaw} onChangeValue={setMaxRaw} placeholder="0" />
           </View>
         </View>
 

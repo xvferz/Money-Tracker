@@ -1,5 +1,14 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  Animated,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -37,14 +46,32 @@ import { HomeScreen } from '@/features/transactions/HomeScreen';
 import { QuickAddModal } from '@/features/transactions/QuickAddModal';
 import { PinLockScreen } from '@/features/wallets/PinLockScreen';
 import { WalletsDataScreen } from '@/features/wallets/WalletsDataScreen';
-import { ErrorState, LoadingState } from '@/ui/components';
-import { DARK_THEME, LIGHT_THEME, RADIUS, SPACING, ThemeContext } from '@/ui/theme';
+import { ErrorState, LoadingState, ScalePressable } from '@/ui/components';
+import { SettingsModal } from '@/ui/SettingsModal';
+import {
+  buildTheme,
+  PALETTE_OPTIONS,
+  RADIUS,
+  SPACING,
+  ThemeContext,
+  type PaletteId,
+  type ThemePalette,
+} from '@/ui/theme';
 
 type TabKey = 'home' | 'reports' | 'budgets' | 'wallets';
+const TAB_ORDER: TabKey[] = ['home', 'reports', 'budgets', 'wallets'];
 
 export default function App() {
+  const { width: screenWidth } = useWindowDimensions();
+  const pagerRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const scrollX = useRef(new Animated.Value(0)).current;
+
   const [activeTab, setActiveTab] = useState<TabKey>('home');
   const [themeMode, setThemeMode] = useState<'light' | 'dark'>('light');
+  const [paletteId, setPaletteIdState] = useState<PaletteId>('forest');
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [settingsVisible, setSettingsVisible] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -66,7 +93,32 @@ export default function App() {
   const [editingTx, setEditingTx] = useState<TransactionDetailed | null>(null);
   const [isUnlocked, setIsUnlocked] = useState(false);
 
-  const theme = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
+  const theme = useMemo(() => buildTheme(themeMode, paletteId), [themeMode, paletteId]);
+
+  useEffect(() => {
+    void AccessibilityInfo.isReduceMotionEnabled().then(setReducedMotion);
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReducedMotion);
+    return () => sub.remove();
+  }, []);
+
+  const goToTab = useCallback(
+    (tab: TabKey) => {
+      const idx = TAB_ORDER.indexOf(tab);
+      setActiveTab(tab);
+      pagerRef.current?.scrollTo({
+        x: idx * screenWidth,
+        y: 0,
+        animated: !reducedMotion,
+      });
+    },
+    [reducedMotion, screenWidth]
+  );
+
+  // Keep pager aligned if screen width changes (rotation/split screen)
+  useEffect(() => {
+    const idx = TAB_ORDER.indexOf(activeTab);
+    pagerRef.current?.scrollTo({ x: idx * screenWidth, y: 0, animated: false });
+  }, [screenWidth]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadData = useCallback(
     async (activeFilter: TransactionFilter, isPullRefresh = false) => {
@@ -116,6 +168,12 @@ export default function App() {
         if (metaMap.theme_mode === 'dark' || metaMap.theme_mode === 'light') {
           setThemeMode(metaMap.theme_mode);
         }
+        if (
+          metaMap.palette_id &&
+          PALETTE_OPTIONS.some((opt) => opt.id === metaMap.palette_id)
+        ) {
+          setPaletteIdState(metaMap.palette_id as PaletteId);
+        }
         if (!metaMap.pin_hash) {
           setIsUnlocked(true);
         }
@@ -137,7 +195,6 @@ export default function App() {
         }
       });
     });
-    // Only run initial boot once
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -158,6 +215,13 @@ export default function App() {
     });
   }, []);
 
+  const setPaletteId = useCallback((id: PaletteId) => {
+    setPaletteIdState(id);
+    void setMeta('palette_id', id);
+  }, []);
+
+  const openSettings = useCallback(() => setSettingsVisible(true), []);
+
   const safeToSpend = useMemo(
     () => calculateSafeToSpend(wallets, recurringRules, goals),
     [wallets, recurringRules, goals]
@@ -168,9 +232,27 @@ export default function App() {
   const pinEnabled = Boolean(meta.pin_hash && meta.pin_salt);
   const biometricEnabled = meta.biometric_enabled === '1';
 
+  // Animated indicator position across the 5-slot tab bar (skipping the center FAB slot at index 2)
+  const slotWidth = (screenWidth - 68 - SPACING.xs * 2) / 4;
+  const indicatorTranslateX = scrollX.interpolate({
+    inputRange: [0, screenWidth, screenWidth * 2, screenWidth * 3],
+    outputRange: [
+      SPACING.xs + slotWidth * 0.25,
+      SPACING.xs + slotWidth * 1.25,
+      SPACING.xs + slotWidth * 2 + 68 + slotWidth * 0.25,
+      SPACING.xs + slotWidth * 3 + 68 + slotWidth * 0.25,
+    ],
+    extrapolate: 'clamp',
+  });
+
+  const themeContextValue = useMemo(
+    () => ({ theme, paletteId, setPaletteId, toggleTheme, reducedMotion, openSettings }),
+    [theme, paletteId, setPaletteId, toggleTheme, reducedMotion, openSettings]
+  );
+
   return (
     <SafeAreaProvider>
-      <ThemeContext.Provider value={{ theme, toggleTheme }}>
+      <ThemeContext.Provider value={themeContextValue}>
         <StatusBar style={theme.mode === 'dark' ? 'light' : 'dark'} />
         <SafeAreaView style={[styles.safe, { backgroundColor: theme.bg }]} edges={['top', 'left', 'right']}>
           {loading ? (
@@ -186,8 +268,29 @@ export default function App() {
             />
           ) : (
             <View style={styles.container}>
-              <View style={styles.screenArea}>
-                {activeTab === 'home' ? (
+              <Animated.ScrollView
+                ref={pagerRef}
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                bounces={false}
+                decelerationRate="fast"
+                keyboardShouldPersistTaps="handled"
+                scrollEventThrottle={16}
+                onScroll={Animated.event(
+                  [{ nativeEvent: { contentOffset: { x: scrollX } } }],
+                  { useNativeDriver: true }
+                )}
+                onMomentumScrollEnd={(e) => {
+                  const idx = Math.round(e.nativeEvent.contentOffset.x / screenWidth);
+                  const nextTab = TAB_ORDER[idx];
+                  if (nextTab && nextTab !== activeTab) {
+                    setActiveTab(nextTab);
+                  }
+                }}
+                style={styles.screenArea}
+              >
+                <View style={{ width: screenWidth, flex: 1 }}>
                   <HomeScreen
                     wallets={wallets}
                     categories={categories}
@@ -206,13 +309,13 @@ export default function App() {
                       setEditingTx(null);
                       setQuickAddVisible(true);
                     }}
-                    onGoToBackup={() => setActiveTab('wallets')}
+                    onGoToBackup={() => goToTab('wallets')}
                     refreshing={refreshing}
                     onRefresh={handleRefresh}
                   />
-                ) : null}
+                </View>
 
-                {activeTab === 'reports' ? (
+                <View style={{ width: screenWidth, flex: 1 }}>
                   <ReportsScreen
                     monthlySeries={monthlySeries}
                     topCategories={topCategories}
@@ -222,9 +325,9 @@ export default function App() {
                     refreshing={refreshing}
                     onRefresh={handleRefresh}
                   />
-                ) : null}
+                </View>
 
-                {activeTab === 'budgets' ? (
+                <View style={{ width: screenWidth, flex: 1 }}>
                   <BudgetsScreen
                     budgets={budgets}
                     goals={goals}
@@ -234,22 +337,20 @@ export default function App() {
                     refreshing={refreshing}
                     onRefresh={handleRefresh}
                   />
-                ) : null}
+                </View>
 
-                {activeTab === 'wallets' ? (
+                <View style={{ width: screenWidth, flex: 1 }}>
                   <WalletsDataScreen
                     wallets={wallets}
                     categories={categories}
                     lastBackupAt={meta.last_backup_at || ''}
-                    pinEnabled={pinEnabled}
-                    biometricEnabled={biometricEnabled}
                     refreshing={refreshing}
                     onRefresh={handleRefresh}
                   />
-                ) : null}
-              </View>
+                </View>
+              </Animated.ScrollView>
 
-              {/* Bottom Navigation: 4 Tabs + Center + Button */}
+              {/* Bottom Navigation: 4 Tabs + Center + Button + Morphing Indicator */}
               <SafeAreaView
                 edges={['bottom']}
                 style={[
@@ -257,13 +358,23 @@ export default function App() {
                   { backgroundColor: theme.tabBarBg, borderTopColor: theme.border },
                 ]}
               >
+                <Animated.View
+                  style={[
+                    styles.tabIndicator,
+                    {
+                      width: Math.max(24, slotWidth * 0.5),
+                      backgroundColor: theme.primary,
+                      transform: [{ translateX: indicatorTranslateX }],
+                    },
+                  ]}
+                />
                 <View style={styles.tabBar}>
                   <TabButton
                     label="Beranda"
                     icon="home-outline"
                     activeIcon="home"
                     active={activeTab === 'home'}
-                    onPress={() => setActiveTab('home')}
+                    onPress={() => goToTab('home')}
                     theme={theme}
                   />
                   <TabButton
@@ -271,23 +382,21 @@ export default function App() {
                     icon="bar-chart-outline"
                     activeIcon="bar-chart"
                     active={activeTab === 'reports'}
-                    onPress={() => setActiveTab('reports')}
+                    onPress={() => goToTab('reports')}
                     theme={theme}
                   />
 
                   <View style={styles.fabSlot}>
-                    <TouchableOpacity
+                    <ScalePressable
                       onPress={() => {
                         setEditingTx(null);
                         setQuickAddVisible(true);
                       }}
-                      activeOpacity={0.85}
-                      accessibilityRole="button"
                       accessibilityLabel="Catat cepat"
                       style={[styles.fab, { backgroundColor: theme.primary }]}
                     >
                       <Ionicons name="add" size={28} color={theme.onPrimary} />
-                    </TouchableOpacity>
+                    </ScalePressable>
                   </View>
 
                   <TabButton
@@ -295,7 +404,7 @@ export default function App() {
                     icon="pie-chart-outline"
                     activeIcon="pie-chart"
                     active={activeTab === 'budgets'}
-                    onPress={() => setActiveTab('budgets')}
+                    onPress={() => goToTab('budgets')}
                     theme={theme}
                   />
                   <TabButton
@@ -303,7 +412,7 @@ export default function App() {
                     icon="wallet-outline"
                     activeIcon="wallet"
                     active={activeTab === 'wallets'}
-                    onPress={() => setActiveTab('wallets')}
+                    onPress={() => goToTab('wallets')}
                     theme={theme}
                   />
                 </View>
@@ -319,6 +428,15 @@ export default function App() {
                 wallets={wallets}
                 categories={categories}
                 editingTx={editingTx}
+              />
+
+              <SettingsModal
+                visible={settingsVisible}
+                onClose={() => setSettingsVisible(false)}
+                pinEnabled={pinEnabled}
+                biometricEnabled={biometricEnabled}
+                onRefresh={handleRefresh}
+                onOpenBackup={() => goToTab('wallets')}
               />
             </View>
           )}
@@ -341,7 +459,7 @@ function TabButton({
   activeIcon: keyof typeof Ionicons.glyphMap;
   active: boolean;
   onPress: () => void;
-  theme: typeof LIGHT_THEME;
+  theme: ThemePalette;
 }) {
   const color = active ? theme.primary : theme.textMuted;
   return (
@@ -371,6 +489,14 @@ const styles = StyleSheet.create({
   tabBarWrap: {
     borderTopWidth: 1,
   },
+  tabIndicator: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    height: 3,
+    borderBottomLeftRadius: RADIUS.pill,
+    borderBottomRightRadius: RADIUS.pill,
+  },
   tabBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -396,7 +522,7 @@ const styles = StyleSheet.create({
   fab: {
     width: 56,
     height: 56,
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.pill,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: -22,
