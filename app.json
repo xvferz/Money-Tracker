@@ -1,0 +1,51 @@
+{
+  "expo": {
+    "name": "ArusKas",
+    "slug": "aruskas-money-tracker",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#F6F7F5"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "android": {
+      "package": "com.xvferz.aruskas",
+      "adaptiveIcon": {
+        "backgroundColor": "#0F5C4D"
+      },
+      "permissions": [
+        "USE_BIOMETRIC",
+        "USE_FINGERPRINT",
+        "RECEIVE_BOOT_COMPLETED",
+        "POST_NOTIFICATIONS"
+      ]
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.xvferz.aruskas",
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "Gunakan biometrik untuk membuka aplikasi ArusKas."
+      }
+    },
+    "plugins": [
+      "expo-sqlite",
+      [
+        "expo-notifications",
+        {
+          "color": "#0F5C4D"
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Izinkan ArusKas menggunakan biometrik untuk mengunci aplikasi."
+        }
+      ],
+      "expo-document-picker"
+    ]
+  }
+}
