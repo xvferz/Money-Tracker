@@ -70,7 +70,7 @@ interface BudgetsScreenProps {
 
 type SubTab = 'budgets' | 'goals' | 'recurring';
 
-export function BudgetsScreen({
+export const BudgetsScreen = React.memo(function BudgetsScreen({
   budgets,
   goals,
   recurringRules,
@@ -730,7 +730,7 @@ export function BudgetsScreen({
       </BottomSheetModal>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   screen: {

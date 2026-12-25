@@ -59,7 +59,7 @@ interface SectionGroup {
   data: TransactionDetailed[];
 }
 
-export function HomeScreen({
+export const HomeScreen = React.memo(function HomeScreen({
   wallets,
   categories,
   transactions,
@@ -116,168 +116,186 @@ export function HomeScreen({
 
   const currentMonthLabel = getMonthLabel(getMonthKey());
 
-  const renderHeader = () => (
-    <View style={styles.headerBlock}>
-      <ScreenHeader
-        title="ArusKas"
-        subtitle={`Ringkasan ${currentMonthLabel}`}
-      />
+  const headerElement = useMemo(
+    () => (
+      <View style={styles.headerBlock}>
+        <ScreenHeader
+          title="ArusKas"
+          subtitle={`Ringkasan ${currentMonthLabel}`}
+        />
 
-      <AnimatedFadeIn delay={0}>
-        <Card style={[styles.heroCard, { backgroundColor: theme.primary, borderColor: theme.primary }]}>
-          <Text style={[styles.heroLabel, { color: 'rgba(255,255,255,0.82)' }]}>
-            Total Saldo Bersih
-          </Text>
-          <RollingCurrency value={netBalance} style={[styles.heroAmount, { color: theme.onPrimary }]} />
-          <View style={styles.heroDivider} />
-          <View style={styles.heroSubRow}>
-            <View style={styles.heroStat}>
-              <Text style={[styles.heroStatLabel, { color: 'rgba(255,255,255,0.82)' }]}>Masuk</Text>
-              <RollingCurrency
-                value={monthlyIncome}
-                style={[styles.heroStatVal, { color: theme.onPrimary }]}
-              />
+        <AnimatedFadeIn delay={0}>
+          <Card style={[styles.heroCard, { backgroundColor: theme.primary, borderColor: theme.primary }]}>
+            <Text style={[styles.heroLabel, { color: 'rgba(255,255,255,0.82)' }]}>
+              Total Saldo Bersih
+            </Text>
+            <RollingCurrency value={netBalance} style={[styles.heroAmount, { color: theme.onPrimary }]} />
+            <View style={styles.heroDivider} />
+            <View style={styles.heroSubRow}>
+              <View style={styles.heroStat}>
+                <Text style={[styles.heroStatLabel, { color: 'rgba(255,255,255,0.82)' }]}>Masuk</Text>
+                <RollingCurrency
+                  value={monthlyIncome}
+                  style={[styles.heroStatVal, { color: theme.onPrimary }]}
+                />
+              </View>
+              <View style={styles.heroStatRight}>
+                <Text style={[styles.heroStatLabel, { color: 'rgba(255,255,255,0.82)' }]}>Keluar</Text>
+                <RollingCurrency
+                  value={monthlyExpense}
+                  style={[styles.heroStatVal, { color: theme.onPrimary }]}
+                />
+              </View>
             </View>
-            <View style={styles.heroStatRight}>
-              <Text style={[styles.heroStatLabel, { color: 'rgba(255,255,255,0.82)' }]}>Keluar</Text>
-              <RollingCurrency
-                value={monthlyExpense}
-                style={[styles.heroStatVal, { color: theme.onPrimary }]}
-              />
-            </View>
-          </View>
-        </Card>
-      </AnimatedFadeIn>
+          </Card>
+        </AnimatedFadeIn>
 
-      <AnimatedFadeIn delay={70}>
-        <Card
-          style={[
-            styles.safeCard,
-            safeToSpend.isDeficit
-              ? { backgroundColor: theme.expenseSoft, borderColor: theme.expense }
-              : { backgroundColor: theme.surface, borderColor: theme.border },
-          ]}
-        >
-          <View style={styles.safeTopRow}>
-            <View style={styles.safeLeft}>
-              <Text
-                style={[
-                  styles.safeLabel,
-                  { color: safeToSpend.isDeficit ? theme.expense : theme.textSecondary },
-                ]}
-              >
-                Safe-to-Spend Harian
-              </Text>
-              <RollingCurrency
-                value={safeToSpend.dailyAmount}
-                style={[
-                  styles.safeValue,
-                  { color: safeToSpend.isDeficit ? theme.expense : theme.text },
-                ]}
-              />
-            </View>
-            <View
-              style={[
-                styles.safeStatusBox,
-                {
-                  backgroundColor: safeToSpend.isDeficit ? theme.expense : theme.primarySoft,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.safeStatusText,
-                  { color: safeToSpend.isDeficit ? '#FFFFFF' : theme.primary },
-                ]}
-              >
-                {safeToSpend.isDeficit ? 'Defisit' : `${safeToSpend.remainingDays} hari`}
-              </Text>
-            </View>
-          </View>
-          <Text
+        <AnimatedFadeIn delay={60}>
+          <Card
             style={[
-              styles.safeNote,
-              { color: safeToSpend.isDeficit ? theme.expense : theme.textMuted },
+              styles.safeCard,
+              safeToSpend.isDeficit
+                ? { backgroundColor: theme.expenseSoft, borderColor: theme.expense }
+                : { backgroundColor: theme.surface, borderColor: theme.border },
             ]}
           >
-            {safeToSpend.isDeficit
-              ? `Defisit ${formatRupiah(safeToSpend.deficitAmount)} setelah tagihan rutin & target bulan ini.`
-              : `Sisa ${formatRupiah(safeToSpend.rawAvailable)} setelah tagihan & target bulan ini.`}
-          </Text>
-        </Card>
-      </AnimatedFadeIn>
-
-      {showBackupReminder && transactions.length > 0 ? (
-        <TouchableOpacity
-          onPress={onGoToBackup}
-          activeOpacity={0.8}
-          style={[
-            styles.reminderBanner,
-            { backgroundColor: theme.warningSoft, borderColor: theme.warning },
-          ]}
-        >
-          <Ionicons name="cloud-offline-outline" size={18} color={theme.warning} />
-          <Text style={[styles.reminderText, { color: theme.warning }]}>
-            {lastBackupAt
-              ? `Sudah ${backupDays} hari sejak backup terakhir. Cadangkan data lokalmu.`
-              : 'Belum ada backup lokal. Ketuk untuk ekspor ke Excel/CSV/JSON.'}
-          </Text>
-          <Ionicons name="chevron-forward" size={16} color={theme.warning} />
-        </TouchableOpacity>
-      ) : null}
-
-      <View style={styles.searchRow}>
-        <View
-          style={[
-            styles.searchBox,
-            { backgroundColor: theme.surface, borderColor: theme.border },
-          ]}
-        >
-          <Ionicons name="search-outline" size={18} color={theme.textMuted} />
-          <TextInput
-            value={filter.keyword || ''}
-            onChangeText={(txt) => onChangeFilter({ ...filter, keyword: txt })}
-            placeholder="Cari catatan, tag, dompet..."
-            placeholderTextColor={theme.textMuted}
-            style={[styles.searchInput, { color: theme.text }]}
-          />
-          {filter.keyword ? (
-            <TouchableOpacity
-              onPress={() => onChangeFilter({ ...filter, keyword: '' })}
-              accessibilityLabel="Bersihkan pencarian"
+            <View style={styles.safeTopRow}>
+              <View style={styles.safeLeft}>
+                <Text
+                  style={[
+                    styles.safeLabel,
+                    { color: safeToSpend.isDeficit ? theme.expense : theme.textSecondary },
+                  ]}
+                >
+                  Safe-to-Spend Harian
+                </Text>
+                <RollingCurrency
+                  value={safeToSpend.dailyAmount}
+                  style={[
+                    styles.safeValue,
+                    { color: safeToSpend.isDeficit ? theme.expense : theme.text },
+                  ]}
+                />
+              </View>
+              <View
+                style={[
+                  styles.safeStatusBox,
+                  {
+                    backgroundColor: safeToSpend.isDeficit ? theme.expense : theme.primarySoft,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.safeStatusText,
+                    { color: safeToSpend.isDeficit ? '#FFFFFF' : theme.primary },
+                  ]}
+                >
+                  {safeToSpend.isDeficit ? 'Defisit' : `${safeToSpend.remainingDays} hari`}
+                </Text>
+              </View>
+            </View>
+            <Text
+              style={[
+                styles.safeNote,
+                { color: safeToSpend.isDeficit ? theme.expense : theme.textMuted },
+              ]}
             >
-              <Ionicons name="close-circle" size={18} color={theme.textMuted} />
-            </TouchableOpacity>
-          ) : null}
-        </View>
-        <TouchableOpacity
-          onPress={() => setFilterVisible(true)}
-          accessibilityLabel="Filter transaksi"
-          style={[
-            styles.filterBtn,
-            {
-              backgroundColor: activeFilterCount > 0 ? theme.primary : theme.surface,
-              borderColor: activeFilterCount > 0 ? theme.primary : theme.border,
-            },
-          ]}
-        >
-          <Ionicons
-            name="options-outline"
-            size={20}
-            color={activeFilterCount > 0 ? theme.onPrimary : theme.text}
-          />
-          {activeFilterCount > 0 ? (
-            <Text style={[styles.filterCount, { color: theme.onPrimary }]}>
-              {activeFilterCount}
+              {safeToSpend.isDeficit
+                ? `Defisit ${formatRupiah(safeToSpend.deficitAmount)} setelah tagihan rutin & target bulan ini.`
+                : `Sisa ${formatRupiah(safeToSpend.rawAvailable)} setelah tagihan & target bulan ini.`}
             </Text>
-          ) : null}
-        </TouchableOpacity>
-      </View>
+          </Card>
+        </AnimatedFadeIn>
 
-      <Text style={[styles.listTitle, { color: theme.textSecondary }]}>
-        Riwayat Transaksi ({transactions.length})
-      </Text>
-    </View>
+        {showBackupReminder && transactions.length > 0 ? (
+          <TouchableOpacity
+            onPress={onGoToBackup}
+            activeOpacity={0.8}
+            style={[
+              styles.reminderBanner,
+              { backgroundColor: theme.warningSoft, borderColor: theme.warning },
+            ]}
+          >
+            <Ionicons name="cloud-offline-outline" size={18} color={theme.warning} />
+            <Text style={[styles.reminderText, { color: theme.warning }]}>
+              {lastBackupAt
+                ? `Sudah ${backupDays} hari sejak backup terakhir. Cadangkan data lokalmu.`
+                : 'Belum ada backup lokal. Ketuk untuk ekspor ke Excel/CSV/JSON.'}
+            </Text>
+            <Ionicons name="chevron-forward" size={16} color={theme.warning} />
+          </TouchableOpacity>
+        ) : null}
+
+        <View style={styles.searchRow}>
+          <View
+            style={[
+              styles.searchBox,
+              { backgroundColor: theme.surface, borderColor: theme.border },
+            ]}
+          >
+            <Ionicons name="search-outline" size={18} color={theme.textMuted} />
+            <TextInput
+              value={filter.keyword || ''}
+              onChangeText={(txt) => onChangeFilter({ ...filter, keyword: txt })}
+              placeholder="Cari catatan, tag, dompet..."
+              placeholderTextColor={theme.textMuted}
+              style={[styles.searchInput, { color: theme.text }]}
+            />
+            {filter.keyword ? (
+              <TouchableOpacity
+                onPress={() => onChangeFilter({ ...filter, keyword: '' })}
+                accessibilityLabel="Bersihkan pencarian"
+              >
+                <Ionicons name="close-circle" size={18} color={theme.textMuted} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+          <TouchableOpacity
+            onPress={() => setFilterVisible(true)}
+            accessibilityLabel="Filter transaksi"
+            style={[
+              styles.filterBtn,
+              {
+                backgroundColor: activeFilterCount > 0 ? theme.primary : theme.surface,
+                borderColor: activeFilterCount > 0 ? theme.primary : theme.border,
+              },
+            ]}
+          >
+            <Ionicons
+              name="options-outline"
+              size={20}
+              color={activeFilterCount > 0 ? theme.onPrimary : theme.text}
+            />
+            {activeFilterCount > 0 ? (
+              <Text style={[styles.filterCount, { color: theme.onPrimary }]}>
+                {activeFilterCount}
+              </Text>
+            ) : null}
+          </TouchableOpacity>
+        </View>
+
+        <Text style={[styles.listTitle, { color: theme.textSecondary }]}>
+          Riwayat Transaksi ({transactions.length})
+        </Text>
+      </View>
+    ),
+    [
+      activeFilterCount,
+      backupDays,
+      currentMonthLabel,
+      filter,
+      lastBackupAt,
+      monthlyExpense,
+      monthlyIncome,
+      netBalance,
+      onChangeFilter,
+      onGoToBackup,
+      safeToSpend,
+      showBackupReminder,
+      theme,
+      transactions.length,
+    ]
   );
 
   return (
@@ -285,7 +303,7 @@ export function HomeScreen({
       <SectionList
         sections={sections}
         keyExtractor={(item) => item.id}
-        ListHeaderComponent={renderHeader}
+        ListHeaderComponent={headerElement}
         stickySectionHeadersEnabled={false}
         bounces
         overScrollMode="always"
@@ -387,7 +405,7 @@ export function HomeScreen({
       />
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   screen: {

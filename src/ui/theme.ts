@@ -163,7 +163,7 @@ export interface ThemeContextValue {
   theme: ThemePalette;
   paletteId: PaletteId;
   setPaletteId: (id: PaletteId) => void;
-  toggleTheme: () => void;
+  toggleTheme: (origin?: { x: number; y: number }) => void;
   reducedMotion: boolean;
   openSettings: () => void;
 }

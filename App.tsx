@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AccessibilityInfo,
   Animated,
+  Easing,
   ScrollView,
   StyleSheet,
   Text,
@@ -62,7 +63,7 @@ type TabKey = 'home' | 'reports' | 'budgets' | 'wallets';
 const TAB_ORDER: TabKey[] = ['home', 'reports', 'budgets', 'wallets'];
 
 export default function App() {
-  const { width: screenWidth } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const pagerRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const scrollX = useRef(new Animated.Value(0)).current;
 
@@ -71,6 +72,16 @@ export default function App() {
   const [paletteId, setPaletteIdState] = useState<PaletteId>('forest');
   const [reducedMotion, setReducedMotion] = useState(false);
   const [settingsVisible, setSettingsVisible] = useState(false);
+
+  // Radial reveal state triggered from the Mode Gelap switch position
+  const [revealState, setRevealState] = useState<{
+    x: number;
+    y: number;
+    color: string;
+    radius: number;
+  } | null>(null);
+  const revealScale = useRef(new Animated.Value(0)).current;
+  const revealOpacity = useRef(new Animated.Value(0)).current;
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -118,12 +129,16 @@ export default function App() {
   const goToTab = useCallback(
     (tab: TabKey) => {
       const idx = TAB_ORDER.indexOf(tab);
-      setActiveTab(tab);
+      // Scroll immediately without blocking on a full React re-render;
+      // scrollX drives the tab indicator and icon color morphing in lockstep.
       pagerRef.current?.scrollTo({
         x: idx * screenWidth,
         y: 0,
         animated: !reducedMotion,
       });
+      if (reducedMotion) {
+        setActiveTab(tab);
+      }
     },
     [reducedMotion, screenWidth]
   );
@@ -212,22 +227,80 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleChangeFilter = (next: TransactionFilter) => {
+  const handleChangeFilter = useCallback((next: TransactionFilter) => {
     setFilter(next);
     void getTransactionsDetailed(next, 500).then(setTransactions);
-  };
-
-  const handleRefresh = () => {
-    void loadData(filter, true);
-  };
-
-  const toggleTheme = useCallback(() => {
-    setThemeMode((prev) => {
-      const next = prev === 'light' ? 'dark' : 'light';
-      void setMeta('theme_mode', next);
-      return next;
-    });
   }, []);
+
+  const handleRefresh = useCallback(() => {
+    void loadData(filter, true);
+  }, [filter, loadData]);
+
+  const handleEditTransaction = useCallback((tx: TransactionDetailed) => {
+    setEditingTx(tx);
+    setQuickAddVisible(true);
+  }, []);
+
+  const handleOpenQuickAdd = useCallback(() => {
+    setEditingTx(null);
+    setQuickAddVisible(true);
+  }, []);
+
+  const handleGoToBackup = useCallback(() => {
+    goToTab('wallets');
+  }, [goToTab]);
+
+  const handleCloseQuickAdd = useCallback(() => {
+    setQuickAddVisible(false);
+    setEditingTx(null);
+  }, []);
+
+  const handleQuickAddSaved = useCallback(() => {
+    void loadData(filter);
+  }, [filter, loadData]);
+
+  const handleCloseSettings = useCallback(() => {
+    setSettingsVisible(false);
+  }, []);
+
+  const toggleTheme = useCallback(
+    (origin?: { x: number; y: number }) => {
+      const next: 'light' | 'dark' = themeMode === 'light' ? 'dark' : 'light';
+      void setMeta('theme_mode', next);
+
+      if (reducedMotion || !origin) {
+        setThemeMode(next);
+        return;
+      }
+
+      const targetBg = next === 'dark' ? '#0E1211' : '#F5F6F3';
+      const maxX = Math.max(origin.x, screenWidth - origin.x);
+      const maxY = Math.max(origin.y, screenHeight - origin.y);
+      const radius = Math.ceil(Math.hypot(maxX, maxY));
+
+      revealScale.setValue(0.02);
+      revealOpacity.setValue(0.95);
+      setRevealState({ x: origin.x, y: origin.y, color: targetBg, radius });
+
+      Animated.timing(revealScale, {
+        toValue: 1,
+        duration: 380,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start(() => {
+        setThemeMode(next);
+        Animated.timing(revealOpacity, {
+          toValue: 0,
+          duration: 180,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }).start(() => {
+          setRevealState(null);
+        });
+      });
+    },
+    [reducedMotion, revealOpacity, revealScale, screenHeight, screenWidth, themeMode]
+  );
 
   const setPaletteId = useCallback((id: PaletteId) => {
     setPaletteIdState(id);
@@ -316,15 +389,9 @@ export default function App() {
                     lastBackupAt={meta.last_backup_at || ''}
                     filter={filter}
                     onChangeFilter={handleChangeFilter}
-                    onEditTransaction={(tx) => {
-                      setEditingTx(tx);
-                      setQuickAddVisible(true);
-                    }}
-                    onOpenQuickAdd={() => {
-                      setEditingTx(null);
-                      setQuickAddVisible(true);
-                    }}
-                    onGoToBackup={() => goToTab('wallets')}
+                    onEditTransaction={handleEditTransaction}
+                    onOpenQuickAdd={handleOpenQuickAdd}
+                    onGoToBackup={handleGoToBackup}
                     refreshing={refreshing}
                     onRefresh={handleRefresh}
                   />
@@ -469,11 +536,8 @@ export default function App() {
 
               <QuickAddModal
                 visible={quickAddVisible}
-                onClose={() => {
-                  setQuickAddVisible(false);
-                  setEditingTx(null);
-                }}
-                onSaved={() => void loadData(filter)}
+                onClose={handleCloseQuickAdd}
+                onSaved={handleQuickAddSaved}
                 wallets={wallets}
                 categories={categories}
                 editingTx={editingTx}
@@ -481,12 +545,31 @@ export default function App() {
 
               <SettingsModal
                 visible={settingsVisible}
-                onClose={() => setSettingsVisible(false)}
+                onClose={handleCloseSettings}
                 pinEnabled={pinEnabled}
                 biometricEnabled={biometricEnabled}
                 onRefresh={handleRefresh}
-                onOpenBackup={() => goToTab('wallets')}
+                onOpenBackup={handleGoToBackup}
               />
+
+              {revealState ? (
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    styles.themeRevealCircle,
+                    {
+                      left: revealState.x - revealState.radius,
+                      top: revealState.y - revealState.radius,
+                      width: revealState.radius * 2,
+                      height: revealState.radius * 2,
+                      borderRadius: revealState.radius,
+                      backgroundColor: revealState.color,
+                      opacity: revealOpacity,
+                      transform: [{ scale: revealScale }],
+                    },
+                  ]}
+                />
+              ) : null}
             </View>
           )}
         </SafeAreaView>
@@ -638,5 +721,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: -22,
+  },
+  themeRevealCircle: {
+    position: 'absolute',
+    zIndex: 9999,
   },
 });

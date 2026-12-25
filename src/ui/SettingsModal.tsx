@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Alert,
   ScrollView,
@@ -36,6 +36,18 @@ export function SettingsModal({
   const { theme, paletteId, setPaletteId, toggleTheme } = useTheme();
   const [pinDraft, setPinDraft] = useState('');
   const [settingPin, setSettingPin] = useState(false);
+  const switchAnchorRef = useRef<React.ComponentRef<typeof View> | null>(null);
+
+  const handleToggleThemeFromSwitch = () => {
+    const node = switchAnchorRef.current;
+    if (node && typeof node.measureInWindow === 'function') {
+      node.measureInWindow((x: number, y: number, width: number, height: number) => {
+        toggleTheme({ x: x + width / 2, y: y + height / 2 });
+      });
+    } else {
+      toggleTheme();
+    }
+  };
 
   const handleSavePin = async () => {
     const cleaned = pinDraft.replace(/[^0-9]/g, '');
@@ -94,11 +106,13 @@ export function SettingsModal({
               </Text>
             </View>
           </View>
-          <Switch
-            value={theme.mode === 'dark'}
-            onValueChange={toggleTheme}
-            trackColor={{ true: theme.primary }}
-          />
+          <View ref={switchAnchorRef} collapsable={false}>
+            <Switch
+              value={theme.mode === 'dark'}
+              onValueChange={handleToggleThemeFromSwitch}
+              trackColor={{ true: theme.primary }}
+            />
+          </View>
         </View>
 
         {/* Color Palette Picker */}

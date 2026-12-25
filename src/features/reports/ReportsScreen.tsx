@@ -29,7 +29,7 @@ interface ReportsScreenProps {
   onRefresh: () => void;
 }
 
-export function ReportsScreen({
+export const ReportsScreen = React.memo(function ReportsScreen({
   monthlySeries,
   topCategories,
   insights,
@@ -237,7 +237,7 @@ export function ReportsScreen({
       </Card>
     </ScrollView>
   );
-}
+});
 
 const styles = StyleSheet.create({
   screen: {

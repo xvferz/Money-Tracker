@@ -148,6 +148,7 @@ export function RollingCurrency({
   const animVal = useRef(new Animated.Value(value)).current;
   const [displayVal, setDisplayVal] = useState(value);
   const prevRef = useRef(value);
+  const lastEmitRef = useRef(0);
 
   useEffect(() => {
     if (reducedMotion || Math.abs(value - prevRef.current) < 1) {
@@ -158,20 +159,27 @@ export function RollingCurrency({
     }
 
     const listenerId = animVal.addListener(({ value: v }) => {
-      setDisplayVal(Math.round(v));
+      const now = Date.now();
+      // Throttle state updates to avoid starving JS thread during concurrent animations.
+      if (now - lastEmitRef.current >= 42) {
+        lastEmitRef.current = now;
+        setDisplayVal(Math.round(v));
+      }
     });
 
-    Animated.timing(animVal, {
+    const anim = Animated.timing(animVal, {
       toValue: value,
-      duration: 420,
+      duration: 360,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: false,
-    }).start(() => {
+    });
+    anim.start(() => {
       prevRef.current = value;
       setDisplayVal(value);
     });
 
     return () => {
+      anim.stop();
       animVal.removeListener(listenerId);
     };
   }, [animVal, reducedMotion, value]);
@@ -527,8 +535,8 @@ export function BottomSheetModal({
 }) {
   const { theme, reducedMotion } = useTheme();
   const [rendered, setRendered] = useState(visible);
-  const progress = useRef(new Animated.Value(0)).current;
-  const dragY = useRef(new Animated.Value(0)).current;
+  const backdropOpacity = useRef(new Animated.Value(0)).current;
+  const sheetY = useRef(new Animated.Value(480)).current;
   const closingRef = useRef(false);
 
   const dismissWithAnimation = useCallback(() => {
@@ -536,8 +544,6 @@ export function BottomSheetModal({
     closingRef.current = true;
 
     if (reducedMotion) {
-      progress.setValue(0);
-      dragY.setValue(0);
       setRendered(false);
       closingRef.current = false;
       onClose();
@@ -545,25 +551,28 @@ export function BottomSheetModal({
     }
 
     Animated.parallel([
-      Animated.timing(progress, {
+      Animated.timing(backdropOpacity, {
         toValue: 0,
+        duration: 180,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(sheetY, {
+        toValue: 520,
         duration: 190,
         easing: Easing.in(Easing.cubic),
         useNativeDriver: true,
       }),
-      Animated.timing(dragY, {
-        toValue: 220,
-        duration: 190,
-        easing: Easing.in(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]).start(() => {
-      dragY.setValue(0);
-      setRendered(false);
-      closingRef.current = false;
-      onClose();
+    ]).start(({ finished }) => {
+      if (finished) {
+        setRendered(false);
+        closingRef.current = false;
+        onClose();
+      } else {
+        closingRef.current = false;
+      }
     });
-  }, [dragY, onClose, progress, reducedMotion]);
+  }, [backdropOpacity, onClose, reducedMotion, sheetY]);
 
   // Drag handle gesture: elastic pull up, 1:1 follow down, dismiss past threshold or velocity.
   const panResponder = useRef(
@@ -572,29 +581,38 @@ export function BottomSheetModal({
       onMoveShouldSetPanResponder: (_, gs) => Math.abs(gs.dy) > 4 && Math.abs(gs.dy) > Math.abs(gs.dx),
       onPanResponderMove: (_, gs) => {
         if (gs.dy >= 0) {
-          dragY.setValue(gs.dy);
+          sheetY.setValue(gs.dy);
+          const fade = Math.max(0.1, 1 - gs.dy / 340);
+          backdropOpacity.setValue(fade);
         } else {
           // Rubber-band resistance when pulling upward
-          dragY.setValue(gs.dy * 0.18);
+          sheetY.setValue(gs.dy * 0.16);
         }
       },
       onPanResponderRelease: (_, gs) => {
-        if (gs.dy > 90 || gs.vy > 0.65) {
+        if (gs.dy > 85 || gs.vy > 0.6) {
           dismissWithAnimation();
         } else {
-          Animated.spring(dragY, {
-            toValue: 0,
-            tension: 120,
-            friction: 14,
-            useNativeDriver: true,
-          }).start();
+          Animated.parallel([
+            Animated.spring(sheetY, {
+              toValue: 0,
+              tension: 140,
+              friction: 16,
+              useNativeDriver: true,
+            }),
+            Animated.timing(backdropOpacity, {
+              toValue: 1,
+              duration: 120,
+              useNativeDriver: true,
+            }),
+          ]).start();
         }
       },
       onPanResponderTerminate: () => {
-        Animated.spring(dragY, {
+        Animated.spring(sheetY, {
           toValue: 0,
-          tension: 120,
-          friction: 14,
+          tension: 140,
+          friction: 16,
           useNativeDriver: true,
         }).start();
       },
@@ -604,59 +622,57 @@ export function BottomSheetModal({
   useEffect(() => {
     if (visible) {
       closingRef.current = false;
-      dragY.setValue(0);
       setRendered(true);
       if (reducedMotion) {
-        progress.setValue(1);
+        backdropOpacity.setValue(1);
+        sheetY.setValue(0);
       } else {
-        progress.setValue(0);
-        Animated.spring(progress, {
-          toValue: 1,
-          tension: 82,
-          friction: 11,
-          useNativeDriver: true,
-        }).start();
+        backdropOpacity.setValue(0);
+        sheetY.setValue(420);
+        Animated.parallel([
+          Animated.timing(backdropOpacity, {
+            toValue: 1,
+            duration: 210,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+          Animated.spring(sheetY, {
+            toValue: 0,
+            tension: 95,
+            friction: 13,
+            useNativeDriver: true,
+          }),
+        ]).start();
       }
     } else if (rendered && !closingRef.current) {
       if (reducedMotion) {
-        progress.setValue(0);
-        dragY.setValue(0);
         setRendered(false);
       } else {
-        Animated.timing(progress, {
-          toValue: 0,
-          duration: 180,
-          easing: Easing.in(Easing.cubic),
-          useNativeDriver: true,
-        }).start(() => {
-          dragY.setValue(0);
+        closingRef.current = true;
+        Animated.parallel([
+          Animated.timing(backdropOpacity, {
+            toValue: 0,
+            duration: 170,
+            useNativeDriver: true,
+          }),
+          Animated.timing(sheetY, {
+            toValue: 520,
+            duration: 180,
+            easing: Easing.in(Easing.cubic),
+            useNativeDriver: true,
+          }),
+        ]).start(() => {
           setRendered(false);
+          closingRef.current = false;
         });
       }
     }
-  }, [dragY, progress, reducedMotion, rendered, visible]);
+  }, [backdropOpacity, reducedMotion, rendered, sheetY, visible]);
 
   if (!rendered) return null;
 
-  const enterTranslateY = progress.interpolate({
-    inputRange: [0, 1],
-    outputRange: [96, 0],
-  });
-  const sheetScale = progress.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.94, 1],
-  });
-  const backdropFade = Animated.multiply(
-    progress,
-    dragY.interpolate({
-      inputRange: [0, 260],
-      outputRange: [1, 0.15],
-      extrapolate: 'clamp',
-    })
-  );
-
   return (
-    <Modal visible={rendered} transparent animationType="none" onRequestClose={dismissWithAnimation}>
+    <Modal visible={rendered} transparent animationType="none" statusBarTranslucent onRequestClose={dismissWithAnimation}>
       <KeyboardAvoidingView
         style={styles.modalOverlay}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -664,7 +680,7 @@ export function BottomSheetModal({
         <Animated.View
           style={[
             StyleSheet.absoluteFill,
-            { backgroundColor: theme.scrim, opacity: backdropFade },
+            { backgroundColor: theme.scrim, opacity: backdropOpacity },
           ]}
         >
           <Pressable style={StyleSheet.absoluteFill} onPress={dismissWithAnimation} />
@@ -675,14 +691,7 @@ export function BottomSheetModal({
             {
               backgroundColor: theme.surface,
               borderColor: theme.border,
-              opacity: progress.interpolate({
-                inputRange: [0, 0.25, 1],
-                outputRange: [0.5, 1, 1],
-              }),
-              transform: [
-                { translateY: Animated.add(enterTranslateY, dragY) },
-                { scale: sheetScale },
-              ],
+              transform: [{ translateY: sheetY }],
             },
           ]}
         >

@@ -51,7 +51,7 @@ interface WalletsDataScreenProps {
 const WALLET_TYPES: WalletType[] = ['cash', 'bank', 'ewallet', 'savings', 'credit', 'paylater'];
 const CATEGORY_COLORS = ['#0F5C4D', '#1B5E8A', '#A84A2F', '#63408C', '#B84A62', '#B07B18', '#5C6B73'];
 
-export function WalletsDataScreen({
+export const WalletsDataScreen = React.memo(function WalletsDataScreen({
   wallets,
   categories,
   lastBackupAt,
@@ -480,7 +480,7 @@ export function WalletsDataScreen({
       </BottomSheetModal>
     </ScrollView>
   );
-}
+});
 
 const styles = StyleSheet.create({
   screen: {
