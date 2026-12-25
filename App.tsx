@@ -72,6 +72,9 @@ export default function App() {
   const [paletteId, setPaletteIdState] = useState<PaletteId>('forest');
   const [reducedMotion, setReducedMotion] = useState(false);
   const [settingsVisible, setSettingsVisible] = useState(false);
+  const [showSplash, setShowSplash] = useState(true);
+  const splashOpacity = useRef(new Animated.Value(1)).current;
+  const splashScale = useRef(new Animated.Value(0.92)).current;
 
   // Radial reveal state triggered from the Mode Gelap switch position
   const [revealState, setRevealState] = useState<{
@@ -125,6 +128,33 @@ export default function App() {
     const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReducedMotion);
     return () => sub.remove();
   }, []);
+
+  // Show the MoneyFlow logo splash briefly on launch before PIN/Home.
+  useEffect(() => {
+    if (reducedMotion) {
+      splashScale.setValue(1);
+      const timer = setTimeout(() => setShowSplash(false), 600);
+      return () => clearTimeout(timer);
+    }
+
+    Animated.spring(splashScale, {
+      toValue: 1,
+      tension: 70,
+      friction: 11,
+      useNativeDriver: true,
+    }).start();
+
+    const timer = setTimeout(() => {
+      Animated.timing(splashOpacity, {
+        toValue: 0,
+        duration: 320,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start(() => setShowSplash(false));
+    }, 950);
+
+    return () => clearTimeout(timer);
+  }, [reducedMotion, splashOpacity, splashScale]);
 
   const goToTab = useCallback(
     (tab: TabKey) => {
@@ -341,13 +371,13 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <ThemeContext.Provider value={themeContextValue}>
-        <StatusBar style={theme.mode === 'dark' ? 'light' : 'dark'} />
+        <StatusBar style={showSplash ? 'dark' : theme.mode === 'dark' ? 'light' : 'dark'} />
         <SafeAreaView style={[styles.safe, { backgroundColor: theme.bg }]} edges={['top', 'left', 'right']}>
           {loading ? (
             <LoadingState message="Menyiapkan database SQLite lokal..." />
           ) : errorMsg ? (
             <ErrorState message={errorMsg} onRetry={() => void loadData(filter)} />
-          ) : pinEnabled && !isUnlocked ? (
+          ) : pinEnabled && !isUnlocked && !showSplash ? (
             <PinLockScreen
               pinHash={meta.pin_hash}
               pinSalt={meta.pin_salt}
@@ -355,6 +385,8 @@ export default function App() {
               biometricEnabled={biometricEnabled}
               onUnlock={() => setIsUnlocked(true)}
             />
+          ) : pinEnabled && !isUnlocked && showSplash ? (
+            <View style={{ flex: 1, backgroundColor: '#F5F6F3' }} />
           ) : (
             <View style={styles.container}>
               <Animated.ScrollView
@@ -574,6 +606,19 @@ export default function App() {
               ) : null}
             </View>
           )}
+
+          {showSplash ? (
+            <Animated.View
+              pointerEvents="none"
+              style={[styles.splashOverlay, { opacity: splashOpacity }]}
+            >
+              <Animated.Image
+                source={require('./assets/moneyflow-logo.png')}
+                resizeMode="contain"
+                style={[styles.splashLogo, { transform: [{ scale: splashScale }] }]}
+              />
+            </Animated.View>
+          ) : null}
         </SafeAreaView>
       </ThemeContext.Provider>
     </SafeAreaProvider>
@@ -727,5 +772,20 @@ const styles = StyleSheet.create({
   themeRevealCircle: {
     position: 'absolute',
     zIndex: 9999,
+  },
+  splashOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: '#F5F6F3',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10000,
+  },
+  splashLogo: {
+    width: 240,
+    height: 240,
   },
 });

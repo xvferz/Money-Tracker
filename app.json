@@ -1,21 +1,24 @@
 {
   "expo": {
-    "name": "ArusKas",
-    "slug": "aruskas-money-tracker",
+    "name": "MoneyFlow",
+    "slug": "moneyflow-tracker",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
+    "icon": "./assets/moneyflow-logo.png",
     "splash": {
+      "image": "./assets/moneyflow-logo.png",
       "resizeMode": "contain",
-      "backgroundColor": "#F6F7F5"
+      "backgroundColor": "#F5F6F3"
     },
     "assetBundlePatterns": [
       "**/*"
     ],
     "android": {
-      "package": "com.xvferz.aruskas",
+      "package": "com.xvferz.moneyflow",
       "adaptiveIcon": {
-        "backgroundColor": "#0F5C4D"
+        "foregroundImage": "./assets/moneyflow-logo.png",
+        "backgroundColor": "#F5F6F3"
       },
       "permissions": [
         "USE_BIOMETRIC",
@@ -26,9 +29,9 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.xvferz.aruskas",
+      "bundleIdentifier": "com.xvferz.moneyflow",
       "infoPlist": {
-        "NSFaceIDUsageDescription": "Gunakan biometrik untuk membuka aplikasi ArusKas."
+        "NSFaceIDUsageDescription": "Gunakan biometrik untuk membuka aplikasi MoneyFlow."
       }
     },
     "plugins": [
@@ -42,7 +45,7 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Izinkan ArusKas menggunakan biometrik untuk mengunci aplikasi."
+          "faceIDPermission": "Izinkan MoneyFlow menggunakan biometrik untuk mengunci aplikasi."
         }
       ],
       "expo-document-picker"

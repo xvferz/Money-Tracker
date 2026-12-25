@@ -143,7 +143,7 @@ export function PinLockScreen({
       const enrolled = await LocalAuthentication.isEnrolledAsync();
       if (!hasHardware || !enrolled) return;
       const result = await LocalAuthentication.authenticateAsync({
-        promptMessage: 'Buka ArusKas',
+        promptMessage: 'Buka MoneyFlow',
         cancelLabel: 'Gunakan PIN',
       });
       if (result.success) {
@@ -222,7 +222,7 @@ export function PinLockScreen({
 
       {!unlocked ? (
         <View style={styles.headerBlock}>
-          <Text style={[styles.title, { color: theme.text }]}>ArusKas Terkunci</Text>
+          <Text style={[styles.title, { color: theme.text }]}>MoneyFlow Terkunci</Text>
           <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
             Masukkan PIN {effectiveLength} digit
           </Text>

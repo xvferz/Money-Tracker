@@ -120,7 +120,7 @@ export const HomeScreen = React.memo(function HomeScreen({
     () => (
       <View style={styles.headerBlock}>
         <ScreenHeader
-          title="ArusKas"
+          title="MoneyFlow"
           subtitle={`Ringkasan ${currentMonthLabel}`}
         />
 
